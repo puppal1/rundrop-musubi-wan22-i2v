@@ -4,7 +4,7 @@
 
 For rundrop job `2026-12-05_2223_wan22-secure-dual` and any similar high+low pair on template `oebsqy9sjw`.
 
-Prefer **Rundrop Deck** on Connect `:8675` (`/?token=<JUPYTER_PASSWORD>`) for config, dual enqueue, start/stop, log/loss milestones, and ETA/$ burn.
+Prefer **wamuStudio** on Connect `:8675` (`/?token=<JUPYTER_PASSWORD>`) for config, dual enqueue, start/stop, log/loss milestones, and ETA/$ burn.
 
 ## Hard rule — never skip compile OFF
 <!-- 2026-12-05T23:24:00-08:00 -->

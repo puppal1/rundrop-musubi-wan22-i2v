@@ -3,7 +3,7 @@
 # updated: 2026-12-06T02:04:00-08:00
 # Start Wan 2.2 train in tmux; log file is tailed into container stdout by boot.
 # Compile OFF: measured ~40s/it + 34 inductor workers → ~1.8–3s/it + 0 workers (A100-SXM 2026-12-05).
-# Rundrop Deck calls this helper only — do not strip TORCH_COMPILE_DISABLE.
+# wamuStudio calls this helper only — do not strip TORCH_COMPILE_DISABLE.
 set -euo pipefail
 
 WORK="${WORK_ROOT:-/workspace}"
@@ -37,7 +37,7 @@ tmux new-session -d -s "$SESSION" "cd $TRAIN_DIR && \
          OMP_NUM_THREADS=${OMP_NUM_THREADS} MKL_NUM_THREADS=${MKL_NUM_THREADS} \
          JOB_CONFIG=${JOB_CONFIG} && \
   python -u train_wan22_i2v_runpod.py --expert $EXPERT 2>&1 | tee -a $LOG"
-echo "[start_train] Rundrop Deck / CLI session=$SESSION expert=$EXPERT log=$LOG"
+echo "[start_train] wamuStudio / CLI session=$SESSION expert=$EXPERT log=$LOG"
 echo "[start_train] attach: tmux attach -t $SESSION"
 echo "[start_train] tail:   tail -f $LOG"
 echo "[start_train] (boot forwards this log into Runpod Container Logs)"

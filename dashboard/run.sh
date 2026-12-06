@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # created: 2026-12-06T02:03:00-08:00
-# updated: 2026-12-06T02:03:00-08:00
-# Ostris-lite dashboard on :8675
+# updated: 2026-12-06T02:07:00-08:00
+# wamuStudio console on :8675
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 WORK="${WORK_ROOT:-/workspace}"

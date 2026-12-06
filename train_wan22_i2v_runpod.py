@@ -8,7 +8,7 @@ Usage:
   python train_wan22_i2v_runpod.py --expert low
   python train_wan22_i2v_runpod.py --expert high --merge lightning
 
-Rundrop Deck may set JOB_CONFIG=/workspace/job/config.json for overrides.
+wamuStudio may set JOB_CONFIG=/workspace/job/config.json for overrides.
 """
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ MERGE_PRESETS = {
 
 
 def _load_job_config() -> dict:
-    # updated: 2026-12-06T02:04:00-08:00 — Rundrop Deck overrides
+    # updated: 2026-12-06T02:04:00-08:00 — wamuStudio overrides
     path = os.environ.get("JOB_CONFIG", f"{WORK}/job/config.json")
     if not os.path.isfile(path):
         return {}
@@ -98,7 +98,7 @@ def main() -> int:
     if merge in ("", "none", None):
         merge = None
     expert = dict(EXPERT_CONFIG[noise])
-    # overlay Rundrop Deck fields
+    # overlay wamuStudio fields
     for k_src, k_dst in (
         ("learning_rate", "learning_rate"),
         ("network_dim", "network_dim"),
@@ -129,7 +129,7 @@ def main() -> int:
     resume_from = job.get("resume_from") or "none"
     is_high = noise == "high"
     label = "HIGH-NOISE" if is_high else "LOW-NOISE"
-    print(f"  Rundrop Deck JOB_CONFIG keys={list(job.keys()) or '(none)'}")
+    print(f"  wamuStudio JOB_CONFIG keys={list(job.keys()) or '(none)'}")
     print(f"  cache_mode={cache_mode} resume_from={resume_from}")
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
@@ -197,7 +197,7 @@ def main() -> int:
     if resume_from and resume_from not in ("none", "", None):
         if os.path.isfile(str(resume_from)):
             resume = str(resume_from)
-            print(f"  RESUME (Deck): {resume}")
+            print(f"  RESUME (wamuStudio): {resume}")
         else:
             print(f"  WARN: resume_from not found: {resume_from}")
     if resume is None:
@@ -210,7 +210,7 @@ def main() -> int:
     # Cache: VAE on GPU (no --vae_cache_cpu) — A100-80 had ~36% GPU / 11GB with CPU feature
     # cache while Modal-matched flag left headroom unused. Cap workers (default=cpu-1 ≈254 thrash).
     # --skip_existing so high can reuse caches copied to /mnt → /workspace.
-    # updated: 2026-12-06T02:04:00-08:00 — Rundrop Deck cache_mode
+    # updated: 2026-12-06T02:04:00-08:00 — wamuStudio cache_mode
     cache_workers = os.environ.get("CACHE_NUM_WORKERS", "8")
     if cache_mode == "force_redo":
         for root in (

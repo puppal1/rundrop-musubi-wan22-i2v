@@ -91,8 +91,8 @@ def entrypoint_cmd() -> str:
 
 def create_template() -> None:
     tpl = {
-        # updated: 2026-12-06T02:04:00-08:00 — Rundrop Deck :8675
-        "name": "Wan 2.2 Trainer + Rundrop Deck",
+        # updated: 2026-12-06T02:04:00-08:00 — wamuStudio :8675
+        "name": "Wan 2.2 Trainer + wamuStudio",
         "image": "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
         "disk": 80,
         "ports": ["22/tcp", "8888/http", "6006/http", "8675/http"],
@@ -123,7 +123,7 @@ def create_template() -> None:
     known_ids = {"oebsqy9sjw"}
     known_names = {
         "rundrop-musubi-wan22-i2v",
-        "Wan 2.2 Trainer + Rundrop Deck",
+        "Wan 2.2 Trainer + wamuStudio",
         "Wan 2.2 Trainer Secure (>=60GB)",
     }
     listed = api("GET", "/templates?limit=100").get("templates") or []

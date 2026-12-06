@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # created: 2026-12-06T02:03:00-08:00
-# updated: 2026-12-06T02:04:00-08:00
-"""Rundrop Deck — Ostris-shaped job console for Wan 2.2 musubi on Runpod (:8675)."""
+# updated: 2026-12-06T02:07:00-08:00
+"""wamuStudio — Ostris-shaped job console for Wan 2.2 musubi on Runpod (:8675); packs expand beyond Wan."""
 from __future__ import annotations
 
 import json
@@ -20,9 +20,9 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-PRODUCT = "Rundrop Deck"
-PRODUCT_SLUG = "rundrop-deck"
-# updated: 2026-12-06T02:04:00-08:00
+PRODUCT = "wamuStudio"
+PRODUCT_SLUG = "wamustudio"
+# updated: 2026-12-06T02:08:00-08:00
 
 HERE = Path(__file__).resolve().parent
 WORK = Path(os.environ.get("WORK_ROOT", "/workspace"))

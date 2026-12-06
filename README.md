@@ -1,25 +1,25 @@
-# Wan 2.2 Trainer + Rundrop Deck — Secure (≥60GB VRAM)
+# Wan 2.2 Trainer + wamuStudio — Secure (≥60GB VRAM)
 <!-- created: 2026-12-05T21:55:00-08:00 -->
-<!-- updated: 2026-12-06T02:04:00-08:00 -->
+<!-- updated: 2026-12-06T02:08:00-08:00 -->
 
-Public Runpod template for **Wan 2.2 I2V A14B** LoRA training with **musubi-tuner**, plus **Rundrop Deck** (Ostris-shaped job console on Connect **:8675**).
+Public Runpod template for **Wan 2.2 I2V A14B** LoRA training with **musubi-tuner**, plus **wamuStudio** (Ostris-shaped job console on Connect **:8675**).
 
 **Deploy:** https://console.runpod.io/deploy?template=oebsqy9sjw  
 Template id: `oebsqy9sjw` · Image CU12 (`cuda12.4.1`) · host CUDA **12.4–13.4** · Secure preferred · **≥60GB** GPU (A100-80)
 
-## Rundrop Deck
+## wamuStudio
 <!-- 2026-12-06T02:04:00-08:00 -->
 
-Product name for the in-pod console (not “dashboard”): **Rundrop Deck**.
+Product name for the in-pod console (not “dashboard”): **wamuStudio**.
 
 | Port | Service |
 |---|---|
-| **8675** | **Rundrop Deck** — config (form+YAML), dataset TOML, cache/resume, dual queue, log/loss+milestones, ETA/$ burn, upload/samples |
+| **8675** | **wamuStudio** — config (form+YAML), dataset TOML, cache/resume, dual queue, log/loss+milestones, ETA/$ burn, upload/samples |
 | **8888** | Jupyter Lab |
 | **6006** | TensorBoard |
 
 URL: `https://<podId>-8675.proxy.runpod.net/?token=<JUPYTER_PASSWORD>`  
-Agent poll: `GET /api/progress` → local rundrop `progress.json`. Launch train only via Deck or `start_train.sh` (compile-off).
+Agent poll: `GET /api/progress` → local rundrop `progress.json`. Launch train only via wamuStudio or `start_train.sh` (compile-off).
 
 ## Hard rules (learned)
 <!-- 2026-12-05T22:51:00-08:00 -->
@@ -28,9 +28,9 @@ Agent poll: `GET /api/progress` → local rundrop `progress.json`. Launch train 
 |---|---|
 | Work on **`/workspace`** (container disk) | Mount global volume at **`/workspace`** — git/chmod fails → exit 128 loop |
 | Optional global at **`/mnt`** for LoRAs/datasets keep | Expect Community + global (Community cannot mount global) |
-| Wait for boot: Jupyter **:8888** + TensorBoard **:6006** + **Rundrop Deck :8675** | Panic if Connect shows Initializing before boot finishes deps |
+| Wait for boot: Jupyter **:8888** + TensorBoard **:6006** + **wamuStudio :8675** | Panic if Connect shows Initializing before boot finishes deps |
 | After musubi deps, torch is re-pinned **2.4.1 + torchvision 0.19.1** | Leave torch 2.15 + old torchvision (breaks `torchvision::nms`) |
-| Start train via `start_train.sh` / Rundrop Deck (compile **off**) | Run raw python without `TORCH_COMPILE_DISABLE` — inductor thrash on cache |
+| Start train via `start_train.sh` / wamuStudio (compile **off**) | Run raw python without `TORCH_COMPILE_DISABLE` — inductor thrash on cache |
 
 ## Torch compile OFF (required for cache speed)
 <!-- 2026-12-05T23:23:00-08:00 -->
@@ -67,7 +67,7 @@ Dual high+low job playbook (no repeats on high): see [`JOB_SETUP.md`](JOB_SETUP.
 
 | Port | Service | URL |
 |---|---|---|
-| **8675** | **Rundrop Deck** | `https://<podId>-8675.proxy.runpod.net/?token=<JUPYTER_PASSWORD>` |
+| **8675** | **wamuStudio** | `https://<podId>-8675.proxy.runpod.net/?token=<JUPYTER_PASSWORD>` |
 | **8888** | Jupyter Lab | `https://<podId>-8888.proxy.runpod.net` (token = `JUPYTER_PASSWORD`) |
 | **6006** | TensorBoard | `https://<podId>-6006.proxy.runpod.net` (`/workspace/outputs`) |
 | **22** | SSH | `ssh <podId>-…@ssh.runpod.io` |

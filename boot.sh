@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # created: 2026-12-05T21:55:00-08:00
 # updated: 2026-12-06T02:04:00-08:00
-# Wan 2.2 Trainer boot — Secure, /workspace; Jupyter :8888 + TB :6006 + Rundrop Deck :8675.
+# Wan 2.2 Trainer boot — Secure, /workspace; Jupyter :8888 + TB :6006 + wamuStudio :8675.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -134,16 +134,16 @@ PY
 # Make start helper executable when present
 # updated: 2026-12-05T22:54:00-08:00
 chmod +x "$TRAIN_DIR/start_train.sh" 2>/dev/null || true
-# updated: 2026-12-06T02:04:00-08:00 — Rundrop Deck
+# updated: 2026-12-06T02:04:00-08:00 — wamuStudio
 chmod +x "$TRAIN_DIR/dashboard/run.sh" 2>/dev/null || true
 mkdir -p "$WORK/job"
-# light deps for Deck even when musubi marker already present
+# light deps for wamuStudio even when musubi marker already present
 pip3 install -q fastapi uvicorn python-multipart pyyaml 2>/dev/null || true
 
 echo "[boot] ready. TRAIN_EXPERT=${TRAIN_EXPERT:-unset}"
 echo "[boot] README: https://github.com/puppal1/rundrop-musubi-wan22-i2v#readme"
 echo "[boot] train: bash $TRAIN_DIR/start_train.sh high   # or: low"
-echo "[boot] Rundrop Deck: https://<podId>-8675.proxy.runpod.net  (token=JUPYTER_PASSWORD)"
+echo "[boot] wamuStudio: https://<podId>-8675.proxy.runpod.net  (token=JUPYTER_PASSWORD)"
 echo "[boot] job logs: $WORK/outputs/train_*.log (also forwarded to Container Logs)"
 
 # --- Forward job logs into container stdout (Runpod Logs → Container) ---
@@ -192,14 +192,14 @@ else
   echo "[boot] WARN: tensorboard not found — :6006 will stay Initializing"
 fi
 
-# --- Rundrop Deck :8675 (Ostris-shaped job console) ---
+# --- wamuStudio :8675 (Ostris-shaped job console) ---
 # updated: 2026-12-06T02:04:00-08:00
-DECK_DIR="$TRAIN_DIR/dashboard"
-if [[ -f "$DECK_DIR/app.py" ]]; then
-  nohup bash "$DECK_DIR/run.sh" >/tmp/rundrop-deck.log 2>&1 &
-  echo "[boot] Rundrop Deck :8675 pid=$! (product=Rundrop Deck; log=/tmp/rundrop-deck.log)"
+WAMU_DIR="$TRAIN_DIR/dashboard"
+if [[ -f "$WAMU_DIR/app.py" ]]; then
+  nohup bash "$WAMU_DIR/run.sh" >/tmp/wamuStudio.log 2>&1 &
+  echo "[boot] wamuStudio :8675 pid=$! (product=wamuStudio; log=/tmp/wamuStudio.log)"
 else
-  echo "[boot] WARN: Rundrop Deck missing at $DECK_DIR — pull latest TRAIN_REPO"
+  echo "[boot] WARN: wamuStudio missing at $WAMU_DIR — pull latest TRAIN_REPO"
 fi
 
 # Keep container alive for SSH
