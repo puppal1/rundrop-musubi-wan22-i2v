@@ -112,7 +112,7 @@ def create_template() -> None:
             "WORK_ROOT": "/workspace",
             "HF_HOME": "/workspace/hf-cache",
             "HF_HUB_ENABLE_HF_TRANSFER": "1",
-            "REQUIRE_GLOBAL_MNT": "0",
+            # updated: 2026-12-05T22:20:00-08:00 — no REQUIRE_GLOBAL_MNT in template env
             "MIN_VRAM_GB": "60",
         },
         "entrypoint": ["/bin/bash", "-lc"],
