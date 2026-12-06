@@ -6,11 +6,13 @@ Secure Cloud **A100-80GB** ×2 (high + low). Global vol at `/mnt`. Survives Curs
 
 ## Deploy
 <!-- 2026-12-05T21:55:00-08:00 -->
+<!-- updated: 2026-12-05T21:58:00-08:00 -->
 
-1. Template: `rundrop-musubi-wan22-i2v` (created via Runpod API)
+1. Template id **`pvel73kzei`** — name `rundrop-musubi-wan22-i2v`
 2. GPU: Secure A100 PCIe **$2.09/hr** or SXM **$2.19/hr**
 3. Attach global volume `cmw5johrl000007l21o5z6o7n` → `/mnt`
-4. Two pods: one `TRAIN_EXPERT=high`, one `TRAIN_EXPERT=low`
+4. Two pods: env `TRAIN_EXPERT=high` / `TRAIN_EXPERT=low`
+5. GitHub: private repo https://github.com/puppal1/rundrop-musubi-wan22-i2v — pods auth via secret `GH_TOKEN`
 
 ## On boot
 <!-- 2026-12-05T21:55:00-08:00 -->
