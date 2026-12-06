@@ -119,5 +119,21 @@ fi
 
 echo "[boot] ready. TRAIN_EXPERT=${TRAIN_EXPERT:-unset}"
 echo "[boot] start: tmux new -s train → cd $TRAIN_DIR && python train_wan22_i2v_runpod.py --expert \${TRAIN_EXPERT:-high}"
+
+# --- Jupyter (template startJupyter is overridden by our entrypoint) ---
+# updated: 2026-12-05T22:36:00-08:00
+if command -v jupyter >/dev/null 2>&1 || command -v jupyter-lab >/dev/null 2>&1; then
+  JCMD="$(command -v jupyter-lab 2>/dev/null || echo jupyter)"
+  # Runpod injects JUPYTER_PASSWORD when startJupyter=true
+  nohup "$JCMD" lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
+    --ServerApp.token="${JUPYTER_PASSWORD:-}" \
+    --ServerApp.password="" \
+    --ServerApp.root_dir="${WORK:-/workspace}" \
+    >/tmp/jupyter.log 2>&1 &
+  echo "[boot] Jupyter Lab on :8888 (token from JUPYTER_PASSWORD) pid=$!"
+else
+  echo "[boot] WARN: jupyter not found — SSH only"
+fi
+
 # Keep container alive for SSH
 sleep infinity
