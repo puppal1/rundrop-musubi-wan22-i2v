@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # created: 2026-12-05T21:55:00-08:00
-# updated: 2026-12-05T23:48:00-08:00
+# updated: 2026-12-06T00:12:00-08:00
 # Wan 2.2 Trainer boot — Secure, /workspace; Jupyter :8888 + TB :6006; job logs → container stdout.
 set -euo pipefail
 
@@ -155,15 +155,23 @@ touch "$WORK/outputs/train_high.log" "$WORK/outputs/train_low.log"
 echo "[boot] log-forwarder pid=$! → Container Logs"
 
 # --- Jupyter :8888 (entrypoint overrides Runpod startJupyter) ---
-# updated: 2026-12-05T22:36:00-08:00
-if command -v jupyter >/dev/null 2>&1 || command -v jupyter-lab >/dev/null 2>&1; then
-  JCMD="$(command -v jupyter-lab 2>/dev/null || echo jupyter)"
-  nohup "$JCMD" lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
+# updated: 2026-12-06T00:12:00-08:00
+# jupyter-lab binary must NOT get a trailing "lab" arg — that becomes cwd /lab and dies:
+#   "No such file or directory: /lab" → Connect stays Initializing forever.
+if command -v jupyter-lab >/dev/null 2>&1; then
+  nohup jupyter-lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
     --ServerApp.token="${JUPYTER_PASSWORD:-}" \
     --ServerApp.password="" \
     --ServerApp.root_dir="${WORK:-/workspace}" \
     >/tmp/jupyter.log 2>&1 &
-  echo "[boot] Jupyter Lab :8888 pid=$! (token=JUPYTER_PASSWORD)"
+  echo "[boot] Jupyter Lab :8888 pid=$! (jupyter-lab; token=JUPYTER_PASSWORD)"
+elif command -v jupyter >/dev/null 2>&1; then
+  nohup jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
+    --ServerApp.token="${JUPYTER_PASSWORD:-}" \
+    --ServerApp.password="" \
+    --ServerApp.root_dir="${WORK:-/workspace}" \
+    >/tmp/jupyter.log 2>&1 &
+  echo "[boot] Jupyter Lab :8888 pid=$! (jupyter lab; token=JUPYTER_PASSWORD)"
 else
   echo "[boot] WARN: jupyter not found"
 fi
