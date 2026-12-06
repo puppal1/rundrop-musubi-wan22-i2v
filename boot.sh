@@ -16,6 +16,22 @@ GIT_EMAIL="${GIT_EMAIL:-wan22-trainer@users.noreply.github.com}"
 
 echo "[boot $(date -Is)] work=$WORK"
 
+# --- VRAM gate (Wan 2.2 I2V A14B needs ≥60GB) ---
+# updated: 2026-12-05T22:08:00-08:00
+MIN_VRAM_GB="${MIN_VRAM_GB:-60}"
+if command -v nvidia-smi >/dev/null 2>&1; then
+  VRAM_MB=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits | head -1 | tr -d ' ')
+  VRAM_GB=$((VRAM_MB / 1024))
+  echo "[boot] GPU VRAM ≈ ${VRAM_GB}GB (min ${MIN_VRAM_GB}GB)"
+  if [[ "$VRAM_GB" -lt "$MIN_VRAM_GB" ]]; then
+    echo "[boot] ERROR: need ≥${MIN_VRAM_GB}GB VRAM (A100-80GB / H100 / …). This GPU is too small for Wan 2.2 A14B train."
+    echo "[boot] sleeping so SSH still works — stop/terminate this pod and pick a ≥${MIN_VRAM_GB}GB card."
+    sleep infinity
+  fi
+else
+  echo "[boot] WARN: nvidia-smi missing at boot — VRAM check skipped"
+fi
+
 # --- packages ---
 # updated: 2026-12-05T22:01:00-08:00
 apt-get update -qq
