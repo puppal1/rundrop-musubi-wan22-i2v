@@ -1,6 +1,6 @@
 {
   "_created": "2026-12-06T09:30:00-08:00",
-  "_updated": "2026-12-06T09:30:00-08:00",
+  "_updated": "2026-12-06T10:05:00-08:00",
   "tests": [
     {
       "name": "wamustudio_ping",
@@ -11,7 +11,7 @@
     }
   ],
   "config": {
-    "gpuTypeId": "NVIDIA GeForce RTX 4090",
+    "gpuTypeId": "NVIDIA RTX A6000",
     "gpuCount": 1,
     "env": [
       {
@@ -20,6 +20,8 @@
       }
     ],
     "allowedCudaVersions": [
+      "13.2",
+      "13.0",
       "12.8",
       "12.7",
       "12.6",
