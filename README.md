@@ -125,5 +125,6 @@ Outputs / checkpoints: `/workspace/outputs/` (resume under `outputs/resume_check
 | Jupyter/TB stuck **Initializing** | Boot still installing, or old image without TB/Jupyter start — pull latest boot from this repo |
 | `/tmp/trainrepo already exists` | Entrypoint now `rm -rf /tmp/trainrepo` before clone |
 | Cache stuck ~40 s/it + dozens of inductor workers | Kill train; restart with `start_train.sh` (compile off). Expect ~2–3 s/it on short media |
+| Cache GPU ~36% / slow vs Modal with compile already off | Pull latest `train_wan22_i2v_runpod.py`: GPU VAE for cache (no `--vae_cache_cpu`), `--num_workers 8`, `--skip_existing`. Train step still uses `--vae_cache_cpu`. <!-- 2026-12-05T23:42:00-08:00 --> |
 
 Source: https://github.com/puppal1/rundrop-musubi-wan22-i2v  

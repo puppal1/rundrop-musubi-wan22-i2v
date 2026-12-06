@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # created: 2026-12-05T21:55:00-08:00
-# updated: 2026-12-05T21:55:00-08:00
+# updated: 2026-12-05T23:42:00-08:00
 """Wan 2.2 I2V A14B LoRA — Runpod /mnt edition (musubi-tuner).
 
 Usage:
@@ -147,6 +147,12 @@ def main() -> int:
         resume = cands[0]
         print(f"  RESUME: {resume}")
 
+    # updated: 2026-12-05T23:42:00-08:00
+    # Cache: VAE on GPU (no --vae_cache_cpu) — A100-80 had ~36% GPU / 11GB with CPU feature
+    # cache while Modal-matched flag left headroom unused. Cap workers (default=cpu-1 ≈254 thrash).
+    # --skip_existing so high can reuse caches copied to /mnt → /workspace.
+    cache_workers = os.environ.get("CACHE_NUM_WORKERS", "8")
+    print(f"  cache_latents: GPU VAE, num_workers={cache_workers}, skip_existing")
     subprocess.run(
         [
             "python",
@@ -155,8 +161,10 @@ def main() -> int:
             DATASET_CONFIG,
             "--vae",
             vae_path,
-            "--vae_cache_cpu",
             "--i2v",
+            "--num_workers",
+            cache_workers,
+            "--skip_existing",
         ],
         check=True,
     )
@@ -171,6 +179,9 @@ def main() -> int:
             "--batch_size",
             "16",
             "--fp8_t5",
+            "--num_workers",
+            cache_workers,
+            "--skip_existing",
         ],
         check=True,
     )
