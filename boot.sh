@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # created: 2026-12-05T21:55:00-08:00
-# updated: 2026-12-05T22:54:00-08:00
+# updated: 2026-12-05T23:48:00-08:00
 # Wan 2.2 Trainer boot — Secure, /workspace; Jupyter :8888 + TB :6006; job logs → container stdout.
 set -euo pipefail
 
@@ -101,11 +101,12 @@ clone_or_sync "$TRAIN_REPO" "$TRAIN_DIR"
 clone_or_sync "$MUSUBI_REPO" "$MUSUBI_DIR"
 
 # --- python deps (once) ---
-# updated: 2026-12-05T22:51:00-08:00
+# updated: 2026-12-05T23:48:00-08:00
+# transformers 5.x disables torch unless >=2.5 — we pin torch 2.4.1 for cu124, so cap transformers <5.
 MARKER="$WORK/.musubi_deps_ok"
 if [[ ! -f "$MARKER" ]]; then
   pip3 install -q --upgrade pip
-  pip3 install -q "transformers>=4.46.0" huggingface_hub hf_transfer pydantic==1.10.13 albumentations==1.4.3 accelerate tensorboard
+  pip3 install -q "transformers>=4.46.0,<5" huggingface_hub hf_transfer pydantic==1.10.13 albumentations==1.4.3 accelerate tensorboard
   (
     cd "$MUSUBI_DIR"
     pip3 install -q -r requirements.txt 2>/dev/null || pip3 install -q -e .
@@ -114,11 +115,21 @@ if [[ ! -f "$MARKER" ]]; then
   if [[ "${TORCH_PIN:-1}" == "1" ]]; then
     pip3 install -q --force-reinstall torch==2.4.1 torchvision==0.19.1 torchaudio==2.4.1 --index-url https://download.pytorch.org/whl/cu124
   fi
+  # re-assert transformers after musubi requirements (may pull 5.x)
+  pip3 install -q "transformers>=4.46.0,<5"
   touch "$MARKER"
   echo "[boot] deps installed"
 else
   echo "[boot] deps marker present — skip"
 fi
+# updated: 2026-12-05T23:48:00-08:00 — heal pods that already have marker + transformers 5.x
+python3 - <<'PY' || pip3 install -q "transformers>=4.46.0,<5"
+import transformers
+from transformers.utils import is_torch_available
+assert transformers.__version__.startswith("4."), transformers.__version__
+assert is_torch_available(), "transformers cannot see torch"
+print(f"[boot] transformers {transformers.__version__} torch_ok={is_torch_available()}")
+PY
 
 # Make start helper executable when present
 # updated: 2026-12-05T22:54:00-08:00

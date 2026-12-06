@@ -126,5 +126,6 @@ Outputs / checkpoints: `/workspace/outputs/` (resume under `outputs/resume_check
 | `/tmp/trainrepo already exists` | Entrypoint now `rm -rf /tmp/trainrepo` before clone |
 | Cache stuck ~40 s/it + dozens of inductor workers | Kill train; restart with `start_train.sh` (compile off). Expect ~2–3 s/it on short media |
 | Cache GPU ~36% / slow vs Modal with compile already off | Pull latest `train_wan22_i2v_runpod.py`: GPU VAE for cache (no `--vae_cache_cpu`), `--num_workers 8`, `--skip_existing`. Train step still uses `--vae_cache_cpu`. <!-- 2026-12-05T23:42:00-08:00 --> |
+| `Unable to convert output to PyTorch tensors` / `is_torch_available False` | `transformers` 5.x needs torch≥2.5; we pin 2.4.1. Fix: `pip3 install 'transformers>=4.46.0,<5'` then restart train. <!-- 2026-12-05T23:48:00-08:00 --> |
 
 Source: https://github.com/puppal1/rundrop-musubi-wan22-i2v  
