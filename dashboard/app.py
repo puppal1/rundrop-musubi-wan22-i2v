@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # created: 2026-12-06T02:03:00-08:00
-# updated: 2026-12-06T02:07:00-08:00
+# updated: 2026-12-06T02:19:00-08:00
 """wamuStudio — Ostris-shaped job console for Wan 2.2 musubi on Runpod (:8675); packs expand beyond Wan."""
 from __future__ import annotations
 
@@ -214,6 +214,16 @@ def _parse_log_tail(expert: str, n: int = 80) -> dict[str, Any]:
             s_it = float(m[-1])
         except Exception:
             pass
+    # also it/s → invert
+    if s_it is None:
+        m2 = re.findall(r"([\d.]+)it/s", text)
+        if m2:
+            try:
+                v = float(m2[-1])
+                if v > 0:
+                    s_it = 1.0 / v
+            except Exception:
+                pass
     epoch = None
     em = re.findall(r"epoch\s*[:=]?\s*(\d+)", text, re.I)
     if em:
@@ -222,6 +232,15 @@ def _parse_log_tail(expert: str, n: int = 80) -> dict[str, Any]:
     sm = re.findall(r"step\s*[:=]?\s*(\d+)", text, re.I)
     if sm:
         step = int(sm[-1])
+    # tqdm 45/120 or 22it
+    it_cur, it_total = None, None
+    mt = re.findall(r"(\d+)\s*/\s*(\d+)\s*\[", text)
+    if mt:
+        it_cur, it_total = int(mt[-1][0]), int(mt[-1][1])
+    else:
+        mi = re.findall(r"\r?(\d+)it\s*\[", text)
+        if mi:
+            it_cur = int(mi[-1])
     return {
         "expert": expert,
         "log_path": str(log),
@@ -230,6 +249,8 @@ def _parse_log_tail(expert: str, n: int = 80) -> dict[str, Any]:
         "s_per_it": s_it,
         "epoch": epoch,
         "step": step,
+        "it_cur": it_cur,
+        "it_total": it_total,
     }
 
 
@@ -282,25 +303,77 @@ def _benchmark_for(gpu_name: str) -> dict[str, Any]:
     return gpus.get("default") or {}
 
 
+def _dataset_stats() -> dict[str, Any]:
+    # updated: 2026-12-06T02:19:00-08:00 — feed ETA from real media counts
+    exts_img = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+    exts_vid = {".mp4", ".webm", ".mov", ".mkv"}
+    images = videos = 0
+    img_dir, vid_dir = DATASETS / "images", DATASETS / "videos"
+    if img_dir.is_dir():
+        images = sum(1 for f in img_dir.iterdir() if f.is_file() and f.suffix.lower() in exts_img)
+    if vid_dir.is_dir():
+        videos = sum(1 for f in vid_dir.iterdir() if f.is_file() and f.suffix.lower() in exts_vid)
+    # musubi often has 1 image bucket + 2 video buckets → ~ images + 2*videos train units/epoch
+    units_per_epoch = images + max(videos, 0) * 2
+    return {
+        "images": images,
+        "videos": videos,
+        "units_per_epoch": units_per_epoch,
+        "media_total": images + videos,
+    }
+
+
+def _running_train_sessions() -> list[str]:
+    """tmux sessions that look like active trains."""
+    # updated: 2026-12-06T02:19:00-08:00
+    out = []
+    for s in _tmux_sessions():
+        if s == "train" or s.startswith("train-"):
+            out.append(s)
+    return out
+
+
 def _eta_burn(status: dict[str, Any], loginfo: dict[str, Any]) -> dict[str, Any]:
+    # updated: 2026-12-06T02:19:00-08:00 — live rate + dataset-sized remaining work
     gpu = status.get("gpu") or {}
     b = _benchmark_for(gpu.get("name") or "")
     usd = float(os.environ.get("POD_USD_PER_HR") or b.get("usd_per_hr_hint") or 2.19)
+    ds = _dataset_stats()
     live = loginfo.get("s_per_it")
-    rate = float(live or b.get("train_s_per_step") or b.get("cache_latent_s_per_it_short") or 5.0)
-    rate_source = "live" if live else "benchmark"
+    phase = loginfo.get("phase") or "idle"
+    if live:
+        rate = float(live)
+        rate_source = "live"
+    elif phase in ("caching_latents",):
+        rate = float(b.get("cache_latent_s_per_it_short") or 3.0)
+        rate_source = "benchmark_cache"
+    elif phase in ("caching_text",):
+        rate = float(b.get("cache_text_s_per_it") or 2.0)
+        rate_source = "benchmark_text"
+    else:
+        rate = float(b.get("train_s_per_step") or 5.0)
+        rate_source = "benchmark_train"
     cfg = _read_json(JOB / "config.json", {})
     try:
         max_epochs = int(cfg.get("max_epochs") or 20)
     except Exception:
         max_epochs = 20
-    epoch = loginfo.get("epoch") or 0
-    remaining_epochs = max(0, max_epochs - int(epoch))
-    # rough: assume ~100 steps/epoch if unknown
-    steps_per_epoch = 100
+    epoch = int(loginfo.get("epoch") or 0)
+    steps_per_epoch = max(1, int(ds.get("units_per_epoch") or 50))
+    remaining_epochs = max(0, max_epochs - epoch)
+    # remaining train steps approx
     eta_s = remaining_epochs * steps_per_epoch * rate
-    if loginfo.get("phase") in ("caching_latents", "caching_text"):
-        eta_s = 200 * rate  # rough remaining cache its
+    it_cur = loginfo.get("it_cur")
+    it_total = loginfo.get("it_total")
+    if phase in ("caching_latents", "caching_text"):
+        if it_total and it_cur is not None:
+            left = max(0, int(it_total) - int(it_cur))
+        else:
+            # dataset-sized cache remaining guess
+            left = max(0, int(ds.get("media_total") or 50) - int(it_cur or 0))
+        eta_s = left * rate
+        # plus remaining train after cache
+        eta_s += max_epochs * steps_per_epoch * float(b.get("train_s_per_step") or rate)
     progress = _read_json(JOB / "progress.json", {})
     started = progress.get("started_ts")
     elapsed_h = 0.0
@@ -311,13 +384,18 @@ def _eta_burn(status: dict[str, Any], loginfo: dict[str, Any]) -> dict[str, Any]
             pass
     return {
         "usd_per_hr": usd,
-        "rate_s": rate,
+        "rate_s": round(rate, 3),
         "rate_source": rate_source,
         "eta_seconds": round(eta_s),
         "eta_human": f"{int(eta_s // 3600)}h {int((eta_s % 3600) // 60)}m",
         "elapsed_usd": round(elapsed_h * usd, 2),
         "projected_usd": round((elapsed_h + eta_s / 3600.0) * usd, 2),
         "gpu_benchmark": b,
+        "dataset": ds,
+        "steps_per_epoch_est": steps_per_epoch,
+        "phase": phase,
+        "gpu_util_pct": gpu.get("util_pct"),
+        "gpu_name": gpu.get("name"),
     }
 
 
@@ -510,9 +588,11 @@ def status(_: None = Depends(_auth)) -> dict[str, Any]:
         "disk_workspace": _disk(WORK),
         "disk_mnt": _disk(Path("/mnt")) if Path("/mnt").exists() else None,
         "tmux": _tmux_sessions(),
+        "train_sessions": _running_train_sessions(),
         "inductor_workers": _inductor_workers(),
         "compile_off_ok": _compile_off_ok(),
         "cache": _cache_status(),
+        "dataset": _dataset_stats(),
         "log": loginfo,
         "eta": _eta_burn({"gpu": gpu}, loginfo),
         "progress": _read_json(JOB / "progress.json", {}),
@@ -590,10 +670,28 @@ def enqueue(body: QueueEnqueue, _: None = Depends(_auth)) -> Any:
 
 @app.post("/api/train/start")
 def train_start(body: TrainAction, _: None = Depends(_auth)) -> dict[str, Any]:
+    # updated: 2026-12-06T02:19:00-08:00 — single runner + VRAM gate
     if not _compile_off_ok():
         raise HTTPException(400, "start_train.sh missing TORCH_COMPILE_DISABLE=1 — refuse start")
     if not START_TRAIN.is_file():
         raise HTTPException(400, f"missing {START_TRAIN}")
+    live = _running_train_sessions()
+    if live:
+        raise HTTPException(
+            409,
+            f"refuse start: train already live ({', '.join(live)}). Stop it first.",
+        )
+    gpu = _gpu_info()
+    try:
+        min_vram = float(os.environ.get("MIN_VRAM_GB") or 60)
+    except Exception:
+        min_vram = 60.0
+    vram_gb = float(gpu.get("mem_total_mb") or 0) / 1024.0
+    if vram_gb and vram_gb < min_vram:
+        raise HTTPException(
+            400,
+            f"refuse start: GPU VRAM ≈{vram_gb:.0f}GB < MIN_VRAM_GB={min_vram:g} (need ≥60GB class for Wan 2.2 A14B)",
+        )
     expert = body.expert
     cfg = _read_json(JOB / "config.json", {})
     cfg["expert"] = expert

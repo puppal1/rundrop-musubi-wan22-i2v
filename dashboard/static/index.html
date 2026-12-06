@@ -137,6 +137,11 @@
       <div class="row">
         <button class="act" id="btn-refresh">Refresh</button>
         <select id="log-expert"><option>low</option><option>high</option></select>
+        <button class="act secondary" id="btn-copy-phase" type="button">Copy phase</button>
+        <button class="act secondary" id="btn-copy-log" type="button">Copy log</button>
+        <label style="display:inline-flex;align-items:center;gap:0.35rem;margin:0;font-size:0.8rem;color:var(--muted)">
+          <input type="checkbox" id="log-scroll-lock" checked /> Scroll lock
+        </label>
       </div>
       <p class="tag" id="phase-line"></p>
       <div class="milestones" id="milestones"></div>
@@ -356,11 +361,15 @@
     function renderStrip(st) {
       const eta = st.eta || {};
       const gpu = st.gpu || {};
+      const ds = st.dataset || eta.dataset || {};
+      const live = (st.train_sessions || []).join(", ") || "none";
       const cells = [
         ["Product", "{{PRODUCT}}"],
         ["GPU", (gpu.name || "?").replace("NVIDIA ", "")],
         ["Util", (gpu.util_pct ?? "?") + "%"],
         ["VRAM", Math.round((gpu.mem_used_mb || 0) / 1024) + " / " + Math.round((gpu.mem_total_mb || 0) / 1024) + " GB"],
+        ["Train live", live],
+        ["Dataset", (ds.images ?? "?") + " img / " + (ds.videos ?? "?") + " vid"],
         ["Inductor", st.inductor_workers],
         ["Compile-off", st.compile_off_ok ? "OK" : "MISSING"],
         ["$/hr", eta.usd_per_hr],
@@ -378,10 +387,21 @@
       const st = await api("/api/status");
       renderStrip(st);
       const log = await api("/api/log?expert=" + expert + "&n=150");
-      document.getElementById("log").textContent = log.tail || "(empty)";
-      document.getElementById("phase-line").textContent =
-        "Phase: " + log.phase + (log.epoch != null ? " · epoch " + log.epoch : "") +
+      const pre = document.getElementById("log");
+      const lock = document.getElementById("log-scroll-lock")?.checked;
+      const atBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+      pre.textContent = log.tail || "(empty)";
+      if (lock || atBottom) pre.scrollTop = pre.scrollHeight;
+      let phaseTxt =
+        "Phase: " + log.phase +
+        (log.epoch != null ? " · epoch " + log.epoch : "") +
+        (log.step != null ? " · step " + log.step : "") +
         (log.s_per_it != null ? " · " + log.s_per_it + "s/it" : "");
+      if (log.it_cur != null) {
+        phaseTxt += " · it " + log.it_cur + (log.it_total != null ? "/" + log.it_total : "");
+      }
+      document.getElementById("phase-line").textContent = phaseTxt;
+      document.getElementById("phase-line").dataset.copy = phaseTxt;
       const loss = await api("/api/loss");
       const ms = (st.progress && st.progress.milestones) || loss.milestones || [];
       document.getElementById("milestones").innerHTML = ms.map(m =>
@@ -423,6 +443,18 @@
     }
 
     document.getElementById("btn-refresh").onclick = () => refreshMonitor().catch(e => alert(e));
+    document.getElementById("btn-copy-log").onclick = async () => {
+      const t = document.getElementById("log").textContent || "";
+      try { await navigator.clipboard.writeText(t); } catch (_) {
+        const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+      }
+    };
+    document.getElementById("btn-copy-phase").onclick = async () => {
+      const t = document.getElementById("phase-line").dataset.copy || document.getElementById("phase-line").textContent || "";
+      try { await navigator.clipboard.writeText(t); } catch (_) {
+        const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+      }
+    };
 
     document.getElementById("toml-save").onclick = async () => {
       await api("/api/dataset/toml", {
@@ -475,7 +507,11 @@
     };
     document.getElementById("start-sel").onclick = async () => {
       const expert = document.getElementById("run-expert").value;
-      await api("/api/train/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expert }) });
+      try {
+        await api("/api/train/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expert }) });
+      } catch (e) {
+        alert(String(e));
+      }
       refreshQueue(); refreshMonitor();
     };
     document.getElementById("stop-sel").onclick = async () => {
