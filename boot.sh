@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # created: 2026-12-05T21:55:00-08:00
-# updated: 2026-12-05T22:01:00-08:00
-# Wan 2.2 CU13 Trainer boot — public clones + deps; no auto-train.
+# updated: 2026-12-05T22:15:00-08:00
+# Wan 2.2 Trainer boot — Secure + global /mnt; public clones + deps; no auto-train.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
-# Community: use /workspace (no volume mounts). Secure+global: set WORK_ROOT=/mnt/workspace
-WORK="${WORK_ROOT:-/workspace}"
+# updated: 2026-12-05T22:15:00-08:00 — Secure+global is the training shape (not Community)
+WORK="${WORK_ROOT:-/mnt/workspace}"
 TRAIN_DIR="$WORK/musubi-train"
 MUSUBI_DIR="$WORK/musubi-tuner"
 TRAIN_REPO="${TRAIN_REPO:-https://github.com/puppal1/rundrop-musubi-wan22-i2v.git}"
@@ -15,6 +15,23 @@ GIT_NAME="${GIT_NAME:-wan22-trainer}"
 GIT_EMAIL="${GIT_EMAIL:-wan22-trainer@users.noreply.github.com}"
 
 echo "[boot $(date -Is)] work=$WORK"
+
+# --- Secure + global volume gate ---
+# updated: 2026-12-05T22:15:00-08:00
+REQUIRE_GLOBAL_MNT="${REQUIRE_GLOBAL_MNT:-1}"
+if [[ "$REQUIRE_GLOBAL_MNT" == "1" ]]; then
+  if ! command -v findmnt >/dev/null 2>&1; then
+    apt-get update -qq && apt-get install -y -qq util-linux >/dev/null || true
+  fi
+  if ! findmnt -n /mnt >/dev/null 2>&1; then
+    echo "[boot] ERROR: /mnt is not a mounted volume."
+    echo "[boot] This trainer needs Secure Cloud + global volume mounted at /mnt."
+    echo "[boot] Community Cloud cannot mount global volumes — wrong shape for training."
+    echo "[boot] sleeping so SSH still works — STOP this pod and redeploy Secure + /mnt."
+    sleep infinity
+  fi
+  echo "[boot] /mnt volume ok ($(findmnt -n -o SOURCE /mnt 2>/dev/null || echo mounted))"
+fi
 
 # --- VRAM gate (Wan 2.2 I2V A14B needs ≥60GB) ---
 # updated: 2026-12-05T22:08:00-08:00

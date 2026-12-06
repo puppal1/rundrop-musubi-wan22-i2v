@@ -17,10 +17,10 @@ import os
 import subprocess
 import sys
 
-# --- paths (global vol) ---
+# --- paths (Secure global vol at /mnt) ---
 # updated: 2026-12-05T21:55:00-08:00
-# updated: 2026-12-05T22:01:00-08:00 — community default /workspace
-WORK = os.environ.get("WORK_ROOT", "/workspace")
+# updated: 2026-12-05T22:15:00-08:00 — Secure default /mnt/workspace (not Community /workspace)
+WORK = os.environ.get("WORK_ROOT", "/mnt/workspace")
 MUSUBI_DIR = f"{WORK}/musubi-tuner"
 OUTPUT_DIR = f"{WORK}/outputs"
 RESUME_DIR = f"{WORK}/outputs/resume_checkpoints"

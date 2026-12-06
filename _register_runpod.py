@@ -1,6 +1,6 @@
 # created: 2026-12-05T21:56:00-08:00
-# updated: 2026-12-05T21:56:00-08:00
-"""Register GH_TOKEN secret + Runpod template. Never prints secret values."""
+# updated: 2026-12-05T22:15:00-08:00
+"""Register GH_TOKEN secret + Runpod Secure trainer template. Never prints secret values."""
 from __future__ import annotations
 
 import json
@@ -102,6 +102,7 @@ def create_template() -> None:
         "allowedCudaVersions": ["12.4", "12.8", "13.0", "13.2"],
         "category": "NVIDIA",
         "env": {
+            # updated: 2026-12-05T22:15:00-08:00 — Secure+/mnt defaults
             "HF_TOKEN": "{{ RUNPOD_SECRET_HF_TOKEN }}",
             "GH_TOKEN": "{{ RUNPOD_SECRET_GH_TOKEN }}",
             "TRAIN_REPO": "https://github.com/puppal1/rundrop-musubi-wan22-i2v.git",
@@ -111,6 +112,8 @@ def create_template() -> None:
             "WORK_ROOT": "/mnt/workspace",
             "HF_HOME": "/mnt/workspace/hf-cache",
             "HF_HUB_ENABLE_HF_TRANSFER": "1",
+            "REQUIRE_GLOBAL_MNT": "1",
+            "MIN_VRAM_GB": "60",
         },
         "entrypoint": ["/bin/bash", "-lc"],
         "cmd": [entrypoint_cmd()],
