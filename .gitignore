@@ -1,0 +1,15 @@
+# created: 2026-12-05T21:55:00-08:00
+__pycache__/
+*.pyc
+.env
+*.safetensors
+*.mp4
+*.png
+*.jpg
+*.jpeg
+*.webp
+datasets/
+outputs/
+hf-cache/
+logs/
+.DS_Store

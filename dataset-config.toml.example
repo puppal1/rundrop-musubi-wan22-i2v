@@ -1,0 +1,34 @@
+# created: 2026-12-05T21:55:00-08:00
+# updated: 2026-12-05T21:55:00-08:00
+# Copy to /mnt/workspace/musubi-train/dataset-config.toml after dataset is on /mnt.
+# Paths assume dataset at /mnt/workspace/datasets/rekha/{images,videos}
+
+[general]
+caption_extension = ".txt"
+enable_bucket = true
+bucket_no_upscale = true
+
+[[datasets]]
+image_directory = "/mnt/workspace/datasets/rekha/images"
+cache_directory = "/mnt/workspace/datasets/rekha/images/cache"
+resolution = [720, 1280]
+batch_size = 1
+num_repeats = 1
+
+[[datasets]]
+video_directory = "/mnt/workspace/datasets/rekha/videos"
+cache_directory = "/mnt/workspace/datasets/rekha/videos/cache_short"
+resolution = [960, 544]
+batch_size = 1
+num_repeats = 1
+frame_extraction = "head"
+target_frames = [1, 21]
+
+[[datasets]]
+video_directory = "/mnt/workspace/datasets/rekha/videos"
+cache_directory = "/mnt/workspace/datasets/rekha/videos/cache_long"
+resolution = [832, 480]
+batch_size = 1
+num_repeats = 1
+frame_extraction = "head"
+target_frames = [45]
