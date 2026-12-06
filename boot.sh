@@ -111,6 +111,11 @@ if [[ ! -f "$MARKER" ]]; then
     cd "$MUSUBI_DIR"
     pip3 install -q -r requirements.txt 2>/dev/null || pip3 install -q -e .
   )
+  # updated: 2026-12-05T22:46:00-08:00 — musubi can bump torch; re-pin torchvision match
+  # Keep image CUDA 12.4 pair unless TORCH_PIN unset
+  if [[ "${TORCH_PIN:-1}" == "1" ]]; then
+    pip3 install -q --force-reinstall torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu124
+  fi
   touch "$MARKER"
   echo "[boot] deps installed"
 else
