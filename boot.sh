@@ -71,21 +71,35 @@ export HF_HOME="$WORK/hf-cache"
 export HF_HUB_CACHE="$WORK/hf-cache"
 export HF_HUB_ENABLE_HF_TRANSFER=1
 
+# --- clone helpers (global volumes reject chmod/locks — prefer container disk) ---
+# updated: 2026-12-05T22:31:00-08:00
+clone_or_sync() {
+  local repo="$1" dest="$2"
+  if [[ -d "$dest/.git" ]]; then
+    git -C "$dest" pull --ff-only || true
+    return 0
+  fi
+  if ! git clone "$repo" "$dest"; then
+    echo "[boot] WARN: git clone failed at $dest (global/object mount?). falling back to copy without .git"
+    rm -rf "$dest"
+    local tmp
+    tmp="$(mktemp -d /tmp/clone.XXXXXX)"
+    git clone --depth 1 "$repo" "$tmp/repo"
+    mkdir -p "$dest"
+    # strip .git so chmod/lock is not required on destination
+    rm -rf "$tmp/repo/.git"
+    cp -a "$tmp/repo/." "$dest/"
+    rm -rf "$tmp"
+  fi
+}
+
 # --- clone train repo ---
-# updated: 2026-12-05T21:55:00-08:00
-if [[ ! -d "$TRAIN_DIR/.git" ]]; then
-  git clone "$TRAIN_REPO" "$TRAIN_DIR"
-else
-  git -C "$TRAIN_DIR" pull --ff-only || true
-fi
+# updated: 2026-12-05T22:31:00-08:00
+clone_or_sync "$TRAIN_REPO" "$TRAIN_DIR"
 
 # --- clone musubi ---
-# updated: 2026-12-05T21:55:00-08:00
-if [[ ! -d "$MUSUBI_DIR/.git" ]]; then
-  git clone "$MUSUBI_REPO" "$MUSUBI_DIR"
-else
-  git -C "$MUSUBI_DIR" pull --ff-only || true
-fi
+# updated: 2026-12-05T22:31:00-08:00
+clone_or_sync "$MUSUBI_REPO" "$MUSUBI_DIR"
 
 # --- python deps (once) ---
 # updated: 2026-12-05T21:55:00-08:00
