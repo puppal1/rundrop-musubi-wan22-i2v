@@ -1,0 +1,93 @@
+{
+  "_created": "2026-12-06T09:30:00-08:00",
+  "_updated": "2026-12-06T09:30:00-08:00",
+  "title": "wamuStudio — Wan 2.2 I2V LoRA Trainer",
+  "description": "Ostris-shaped job console (wamuStudio :8675) + musubi-tuner Wan 2.2 I2V A14B LoRA train. Prefer Pod deploy (≥60GB VRAM). Hub smoke handler is ping-only; real train uses boot.sh on Secure A100.",
+  "type": "serverless",
+  "category": "video",
+  "config": {
+    "runsOn": "GPU",
+    "endpointType": "LB",
+    "containerDiskInGb": 80,
+    "gpuCount": 1,
+    "gpuIds": "AMPERE_80,ADA_80",
+    "allowedCudaVersions": ["12.4", "12.8", "13.0", "13.2"],
+    "presets": [
+      {
+        "name": "Train low expert",
+        "defaults": {
+          "TRAIN_EXPERT": "low",
+          "JUPYTER_PASSWORD": "wamu",
+          "MIN_VRAM_GB": "60"
+        }
+      },
+      {
+        "name": "Train high expert",
+        "defaults": {
+          "TRAIN_EXPERT": "high",
+          "JUPYTER_PASSWORD": "wamu",
+          "MIN_VRAM_GB": "60"
+        }
+      }
+    ],
+    "env": [
+      {
+        "key": "JUPYTER_PASSWORD",
+        "input": {
+          "name": "Jupyter / wamuStudio token",
+          "type": "string",
+          "description": "Token for Jupyter :8888 and wamuStudio :8675 (?token=). Default wamu — Connect URLs are pod-id gated.",
+          "default": "wamu",
+          "advanced": false
+        }
+      },
+      {
+        "key": "TRAIN_EXPERT",
+        "input": {
+          "name": "Train expert",
+          "type": "string",
+          "description": "Which Wan 2.2 expert this Pod targets (high or low).",
+          "options": [
+            {"label": "low", "value": "low"},
+            {"label": "high", "value": "high"}
+          ],
+          "default": "low"
+        }
+      },
+      {
+        "key": "MIN_VRAM_GB",
+        "value": "60"
+      },
+      {
+        "key": "WORK_ROOT",
+        "value": "/workspace"
+      },
+      {
+        "key": "HF_HOME",
+        "value": "/workspace/hf-cache"
+      },
+      {
+        "key": "HF_HUB_ENABLE_HF_TRANSFER",
+        "value": "1"
+      },
+      {
+        "key": "TRAIN_REPO",
+        "value": "https://github.com/puppal1/rundrop-musubi-wan22-i2v.git"
+      },
+      {
+        "key": "MUSUBI_REPO",
+        "value": "https://github.com/kohya-ss/musubi-tuner.git"
+      },
+      {
+        "key": "HF_TOKEN",
+        "input": {
+          "name": "Hugging Face token",
+          "type": "string",
+          "description": "Optional HF token for gated models / rate limits. Prefer Runpod secret HF_TOKEN.",
+          "default": "",
+          "advanced": true
+        }
+      }
+    ]
+  }
+}

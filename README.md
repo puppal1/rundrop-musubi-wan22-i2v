@@ -1,11 +1,13 @@
 # Wan 2.2 Trainer + wamuStudio — Secure (≥60GB VRAM)
 <!-- created: 2026-12-05T21:55:00-08:00 -->
-<!-- updated: 2026-12-06T02:08:00-08:00 -->
+<!-- updated: 2026-12-06T09:30:00-08:00 — Hub listing scaffold -->
 
 Public Runpod template for **Wan 2.2 I2V A14B** LoRA training with **musubi-tuner**, plus **wamuStudio** (Ostris-shaped job console on Connect **:8675**).
 
-**Deploy:** https://console.runpod.io/deploy?template=oebsqy9sjw  
+**Deploy (Pod template):** https://console.runpod.io/deploy?template=oebsqy9sjw  
 Template id: `oebsqy9sjw` · Image CU12 (`cuda12.4.1`) · host CUDA **12.4–13.4** · Secure preferred · **≥60GB** GPU (A100-80)
+
+**Hub (console.runpod.io/hub):** scaffold in `.runpod/` + root `handler.py` — see [`HUB_PUBLISH.md`](HUB_PUBLISH.md). After approval, prefer **Deploy → Pod** from the Hub page for the next train test. Default token **`wamu`**.
 
 ## wamuStudio
 <!-- 2026-12-06T02:04:00-08:00 -->
