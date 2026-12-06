@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<!-- created: 2026-12-06T02:04:00-08:00 -->
+<!-- updated: 2026-12-06T02:04:00-08:00 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{PRODUCT}}</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a222c;
+      --text: #e7ecf1;
+      --muted: #8b9aab;
+      --accent: #3d9cf0;
+      --ok: #3ecf8e;
+      --warn: #f0b429;
+      --bad: #f07178;
+      --border: #2a3542;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+    header {
+      display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+      padding: 0.85rem 1.25rem; border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #15202b, var(--bg));
+    }
+    header h1 { font-size: 1.15rem; margin: 0; letter-spacing: 0.02em; }
+    header .tag { color: var(--muted); font-size: 0.8rem; }
+    nav { display: flex; gap: 0.35rem; margin-left: auto; }
+    nav button {
+      background: transparent; border: 1px solid var(--border); color: var(--text);
+      padding: 0.35rem 0.7rem; border-radius: 4px; cursor: pointer;
+    }
+    nav button.active { border-color: var(--accent); color: var(--accent); }
+    main { padding: 1rem 1.25rem 2rem; max-width: 1200px; margin: 0 auto; }
+    .strip {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.6rem; margin-bottom: 1rem;
+    }
+    .chip {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 6px;
+      padding: 0.55rem 0.7rem; font-size: 0.85rem;
+    }
+    .chip b { display: block; color: var(--muted); font-weight: 500; font-size: 0.7rem; }
+    .panel {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+      padding: 1rem; margin-bottom: 1rem;
+    }
+    .panel h2 { margin: 0 0 0.75rem; font-size: 1rem; }
+    .hidden { display: none; }
+    label { display: block; font-size: 0.8rem; margin: 0.6rem 0 0.2rem; }
+    label .desc { display: block; color: var(--muted); font-weight: 400; margin-top: 0.15rem; }
+    input, select, textarea {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 4px; padding: 0.45rem 0.5rem;
+    }
+    textarea { min-height: 220px; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+    button.act {
+      background: var(--accent); color: #041018; border: 0; border-radius: 4px;
+      padding: 0.45rem 0.85rem; font-weight: 600; cursor: pointer;
+    }
+    button.act.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
+    button.act.danger { background: var(--bad); color: #1a0505; }
+    pre.log {
+      background: #0a0e12; border: 1px solid var(--border); border-radius: 6px;
+      padding: 0.75rem; max-height: 320px; overflow: auto; font-size: 0.72rem;
+      white-space: pre-wrap;
+    }
+    .group { border-top: 1px solid var(--border); padding-top: 0.5rem; margin-top: 0.75rem; }
+    .group h3 { margin: 0 0 0.4rem; font-size: 0.9rem; color: var(--accent); }
+    .thumbs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .thumbs img { width: 72px; height: 72px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); }
+    .milestones { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .milestones span {
+      font-size: 0.7rem; padding: 0.2rem 0.45rem; border-radius: 999px;
+      border: 1px solid var(--border); color: var(--muted);
+    }
+    .milestones span.hit { border-color: var(--ok); color: var(--ok); }
+    .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>{{PRODUCT}}</h1>
+      <div class="tag">Wan 2.2 musubi · Connect :8675 · compile-off forced</div>
+    </div>
+    <nav>
+      <button type="button" data-tab="monitor" class="active">Monitor</button>
+      <button type="button" data-tab="config">Config</button>
+      <button type="button" data-tab="dataset">Dataset</button>
+      <button type="button" data-tab="queue">Queue</button>
+    </nav>
+  </header>
+  <main>
+    <div class="strip" id="strip"></div>
+
+    <section id="tab-monitor" class="panel">
+      <h2>Monitor</h2>
+      <div class="row">
+        <button class="act" id="btn-refresh">Refresh</button>
+        <select id="log-expert"><option>low</option><option>high</option></select>
+      </div>
+      <p class="tag" id="phase-line"></p>
+      <div class="milestones" id="milestones"></div>
+      <canvas id="lossChart" height="120"></canvas>
+      <h3>Log tail</h3>
+      <pre class="log" id="log"></pre>
+      <h3>Samples</h3>
+      <div class="thumbs" id="thumbs"></div>
+    </section>
+
+    <section id="tab-config" class="panel hidden">
+      <h2>Config</h2>
+      <div class="row">
+        <button class="act secondary" data-cfgview="form" id="cfg-form-btn">Form</button>
+        <button class="act secondary" data-cfgview="yaml" id="cfg-yaml-btn">YAML / advanced</button>
+        <button class="act" id="cfg-save">Save</button>
+      </div>
+      <div id="cfg-form"></div>
+      <div id="cfg-yaml-wrap" class="hidden">
+        <label>Raw YAML (bidirectional with form)
+          <span class="desc">Validated on save. torch_compile_disable stays forced on.</span>
+        </label>
+        <textarea id="cfg-yaml"></textarea>
+      </div>
+    </section>
+
+    <section id="tab-dataset" class="panel hidden">
+      <h2>Dataset</h2>
+      <label>dataset-config.toml
+        <span class="desc">Full multi-bucket musubi config. Save writes /workspace/musubi-train/dataset-config.toml.</span>
+      </label>
+      <textarea id="toml"></textarea>
+      <div class="row">
+        <button class="act" id="toml-save">Save TOML</button>
+        <button class="act secondary danger" id="cache-clear-latent">Clear latent caches</button>
+        <button class="act secondary danger" id="cache-clear-text">Clear text caches</button>
+      </div>
+      <h3>Upload</h3>
+      <div class="row">
+        <select id="upload-kind"><option value="images">images</option><option value="videos">videos</option></select>
+        <input type="file" id="upload-file" multiple />
+        <button class="act" id="upload-btn">Upload</button>
+      </div>
+      <pre class="log" id="cache-status"></pre>
+    </section>
+
+    <section id="tab-queue" class="panel hidden">
+      <h2>Queue / dual job</h2>
+      <div class="row">
+        <button class="act" id="enq-low">Enqueue low</button>
+        <button class="act" id="enq-high">Enqueue high</button>
+        <button class="act" id="enq-dual">Enqueue dual (low→high)</button>
+        <button class="act" id="start-sel">Start expert</button>
+        <button class="act danger" id="stop-sel">Stop expert</button>
+        <select id="run-expert"><option>low</option><option>high</option></select>
+      </div>
+      <pre class="log" id="queue-view"></pre>
+    </section>
+  </main>
+  <script>
+    // updated: 2026-12-06T02:04:00-08:00 — Rundrop Deck UI
+    const qs = new URLSearchParams(location.search);
+    const token = qs.get("token") || "";
+    const api = (path, opts = {}) => {
+      const u = new URL(path, location.origin);
+      if (token) u.searchParams.set("token", token);
+      const headers = Object.assign({}, opts.headers || {});
+      if (token) headers["Authorization"] = "Bearer " + token;
+      return fetch(u, Object.assign({}, opts, { headers })).then(async r => {
+        if (!r.ok) throw new Error(await r.text());
+        const ct = r.headers.get("content-type") || "";
+        return ct.includes("json") ? r.json() : r.text();
+      });
+    };
+
+    let schema = null;
+    let config = {};
+    let lossChart = null;
+
+    document.querySelectorAll("nav button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        ["monitor", "config", "dataset", "queue"].forEach(t => {
+          document.getElementById("tab-" + t).classList.toggle("hidden", t !== btn.dataset.tab);
+        });
+      });
+    });
+
+    function fieldDefault(f, expert) {
+      if (f.default_by_expert) return f.default_by_expert[expert] ?? f.default_by_expert.low;
+      return f.default;
+    }
+
+    function renderForm() {
+      const root = document.getElementById("cfg-form");
+      root.innerHTML = "";
+      const expert = config.expert || "low";
+      (schema.groups || []).forEach(g => {
+        const div = document.createElement("div");
+        div.className = "group";
+        div.innerHTML = "<h3>" + g.title + "</h3>";
+        g.fields.forEach(f => {
+          const val = config[f.key] ?? fieldDefault(f, expert);
+          const lab = document.createElement("label");
+          lab.innerHTML = f.label + '<span class="desc">' + f.description + "</span>";
+          let input;
+          if (f.type === "select" || f.type === "checkpoint") {
+            input = document.createElement("select");
+            const opts = f.type === "checkpoint" ? ["none"] : (f.options || []);
+            opts.forEach(o => {
+              const op = document.createElement("option");
+              op.value = o; op.textContent = o;
+              if (String(val) === String(o)) op.selected = true;
+              input.appendChild(op);
+            });
+            if (f.type === "checkpoint") {
+              api("/api/checkpoints").then(d => {
+                (d.items || []).forEach(c => {
+                  const op = document.createElement("option");
+                  op.value = c.path; op.textContent = c.name;
+                  if (String(val) === c.path) op.selected = true;
+                  input.appendChild(op);
+                });
+              }).catch(() => {});
+            }
+          } else if (f.type === "bool") {
+            input = document.createElement("select");
+            ["true", "false"].forEach(o => {
+              const op = document.createElement("option");
+              op.value = o; op.textContent = o;
+              if (String(!!val) === o) op.selected = true;
+              input.appendChild(op);
+            });
+            if (f.locked) input.disabled = true;
+          } else {
+            input = document.createElement("input");
+            input.value = val ?? "";
+            if (f.locked) input.disabled = true;
+          }
+          input.dataset.key = f.key;
+          input.dataset.type = f.type;
+          lab.appendChild(input);
+          div.appendChild(lab);
+        });
+        root.appendChild(div);
+      });
+    }
+
+    function readForm() {
+      const out = Object.assign({}, config);
+      document.querySelectorAll("#cfg-form [data-key]").forEach(el => {
+        let v = el.value;
+        if (el.dataset.type === "bool") v = v === "true";
+        out[el.dataset.key] = v;
+      });
+      out.torch_compile_disable = true;
+      return out;
+    }
+
+    async function saveConfig() {
+      const viewYaml = !document.getElementById("cfg-yaml-wrap").classList.contains("hidden");
+      if (viewYaml) {
+        await api("/api/config/yaml", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ yaml_text: document.getElementById("cfg-yaml").value }),
+        });
+      } else {
+        config = readForm();
+        await api("/api/config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ config }),
+        });
+      }
+      config = await api("/api/config");
+      renderForm();
+      const y = await api("/api/config/yaml");
+      document.getElementById("cfg-yaml").value = y.yaml_text;
+      alert("Saved");
+    }
+
+    document.getElementById("cfg-save").onclick = () => saveConfig().catch(e => alert(e));
+    document.getElementById("cfg-form-btn").onclick = () => {
+      document.getElementById("cfg-form").classList.remove("hidden");
+      document.getElementById("cfg-yaml-wrap").classList.add("hidden");
+    };
+    document.getElementById("cfg-yaml-btn").onclick = async () => {
+      document.getElementById("cfg-form").classList.add("hidden");
+      document.getElementById("cfg-yaml-wrap").classList.remove("hidden");
+      const y = await api("/api/config/yaml");
+      document.getElementById("cfg-yaml").value = y.yaml_text;
+    };
+
+    function renderStrip(st) {
+      const eta = st.eta || {};
+      const gpu = st.gpu || {};
+      const cells = [
+        ["Product", "{{PRODUCT}}"],
+        ["GPU", (gpu.name || "?").replace("NVIDIA ", "")],
+        ["Util", (gpu.util_pct ?? "?") + "%"],
+        ["VRAM", Math.round((gpu.mem_used_mb || 0) / 1024) + " / " + Math.round((gpu.mem_total_mb || 0) / 1024) + " GB"],
+        ["Inductor", st.inductor_workers],
+        ["Compile-off", st.compile_off_ok ? "OK" : "MISSING"],
+        ["$/hr", eta.usd_per_hr],
+        ["ETA", eta.eta_human || "—"],
+        ["Burn", "$" + (eta.elapsed_usd ?? "0") + " → $" + (eta.projected_usd ?? "?")],
+        ["Rate", (eta.rate_s ?? "?") + "s (" + (eta.rate_source || "") + ")"],
+      ];
+      document.getElementById("strip").innerHTML = cells.map(([k, v]) =>
+        `<div class="chip"><b>${k}</b>${v}</div>`
+      ).join("");
+    }
+
+    async function refreshMonitor() {
+      const expert = document.getElementById("log-expert").value;
+      const st = await api("/api/status");
+      renderStrip(st);
+      const log = await api("/api/log?expert=" + expert + "&n=150");
+      document.getElementById("log").textContent = log.tail || "(empty)";
+      document.getElementById("phase-line").textContent =
+        "Phase: " + log.phase + (log.epoch != null ? " · epoch " + log.epoch : "") +
+        (log.s_per_it != null ? " · " + log.s_per_it + "s/it" : "");
+      const loss = await api("/api/loss");
+      const ms = (st.progress && st.progress.milestones) || loss.milestones || [];
+      document.getElementById("milestones").innerHTML = ms.map(m =>
+        `<span class="hit">${m.label || m.kind}</span>`
+      ).join("");
+      const ctx = document.getElementById("lossChart");
+      const pts = loss.points || [];
+      if (lossChart) lossChart.destroy();
+      lossChart = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: pts.map(p => p.step),
+          datasets: [{
+            label: loss.tag || "loss",
+            data: pts.map(p => p.value),
+            borderColor: "#3d9cf0",
+            tension: 0.2,
+            pointRadius: 0,
+          }],
+        },
+        options: {
+          plugins: { legend: { labels: { color: "#8b9aab" } } },
+          scales: {
+            x: { ticks: { color: "#8b9aab" }, grid: { color: "#2a3542" } },
+            y: { ticks: { color: "#8b9aab" }, grid: { color: "#2a3542" } },
+          },
+        },
+      });
+      const samples = await api("/api/samples");
+      document.getElementById("thumbs").innerHTML = (samples.dataset_images || []).slice(0, 24).map(s => {
+        const u = new URL(s.url, location.origin);
+        if (token) u.searchParams.set("token", token);
+        return `<img src="${u}" alt="${s.name}" title="${s.name}" />`;
+      }).join("") || "<span class='tag'>No dataset stills yet</span>";
+      document.getElementById("cache-status").textContent = JSON.stringify(st.cache, null, 2);
+    }
+
+    document.getElementById("btn-refresh").onclick = () => refreshMonitor().catch(e => alert(e));
+
+    document.getElementById("toml-save").onclick = async () => {
+      await api("/api/dataset/toml", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ toml_text: document.getElementById("toml").value }),
+      });
+      alert("TOML saved");
+    };
+    document.getElementById("cache-clear-latent").onclick = async () => {
+      if (!confirm("Clear latent cache dirs?")) return;
+      await api("/api/cache", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "clear_latent" }) });
+      refreshMonitor();
+    };
+    document.getElementById("cache-clear-text").onclick = async () => {
+      if (!confirm("Clear text cache dirs?")) return;
+      await api("/api/cache", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "clear_text" }) });
+      refreshMonitor();
+    };
+    document.getElementById("upload-btn").onclick = async () => {
+      const files = document.getElementById("upload-file").files;
+      const kind = document.getElementById("upload-kind").value;
+      for (const f of files) {
+        const fd = new FormData();
+        fd.append("file", f);
+        const u = new URL("/api/upload", location.origin);
+        u.searchParams.set("kind", kind);
+        if (token) u.searchParams.set("token", token);
+        await fetch(u, { method: "POST", body: fd, headers: token ? { Authorization: "Bearer " + token } : {} });
+      }
+      alert("Uploaded " + files.length);
+      refreshMonitor();
+    };
+
+    async function refreshQueue() {
+      const q = await api("/api/queue");
+      document.getElementById("queue-view").textContent = JSON.stringify(q, null, 2);
+    }
+    document.getElementById("enq-low").onclick = async () => {
+      await api("/api/queue/enqueue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expert: "low" }) });
+      refreshQueue();
+    };
+    document.getElementById("enq-high").onclick = async () => {
+      await api("/api/queue/enqueue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expert: "high" }) });
+      refreshQueue();
+    };
+    document.getElementById("enq-dual").onclick = async () => {
+      await api("/api/queue/enqueue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dual: true, dual_order: ["low", "high"] }) });
+      refreshQueue();
+    };
+    document.getElementById("start-sel").onclick = async () => {
+      const expert = document.getElementById("run-expert").value;
+      await api("/api/train/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expert }) });
+      refreshQueue(); refreshMonitor();
+    };
+    document.getElementById("stop-sel").onclick = async () => {
+      const expert = document.getElementById("run-expert").value;
+      await api("/api/train/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expert }) });
+      refreshQueue(); refreshMonitor();
+    };
+
+    (async function init() {
+      schema = await api("/api/schema");
+      config = await api("/api/config");
+      renderForm();
+      const y = await api("/api/config/yaml");
+      document.getElementById("cfg-yaml").value = y.yaml_text;
+      const t = await api("/api/dataset/toml");
+      document.getElementById("toml").value = t.toml_text;
+      await refreshQueue();
+      await refreshMonitor();
+      setInterval(() => refreshMonitor().catch(() => {}), 5000);
+    })().catch(e => {
+      document.getElementById("log").textContent = String(e);
+    });
+  </script>
+</body>
+</html>

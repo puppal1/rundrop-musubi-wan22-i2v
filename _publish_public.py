@@ -48,7 +48,8 @@ def main() -> None:
         "image": "runpod/pytorch:2.2.0-cu1320-torch2150-ubuntu2404",
         "allowedCudaVersions": ["13.2", "13.3", "13.4"],
         "disk": 80,
-        "ports": ["22/tcp", "8888/http", "6006/http"],
+        # updated: 2026-12-06T02:04:00-08:00 — Rundrop Deck :8675
+        "ports": ["22/tcp", "8888/http", "6006/http", "8675/http"],
         "startSsh": True,
         "startJupyter": True,
         "env": {

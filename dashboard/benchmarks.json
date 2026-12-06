@@ -1,0 +1,31 @@
+{
+  "_updated": "2026-12-06T02:03:00-08:00",
+  "_created": "2026-12-06T02:03:00-08:00",
+  "notes": "Priors from Secure A100 compile-off run 2026-12-05. Live log rate overrides when stable.",
+  "gpus": {
+    "NVIDIA A100-SXM4-80GB": {
+      "usd_per_hr_hint": 2.19,
+      "cache_latent_s_per_it_short": 2.0,
+      "cache_latent_s_per_it_long": 17.0,
+      "cache_text_s_per_it": 1.5,
+      "train_s_per_step": 4.5,
+      "compile_off_required": true
+    },
+    "NVIDIA A100 80GB PCIe": {
+      "usd_per_hr_hint": 2.09,
+      "cache_latent_s_per_it_short": 2.2,
+      "cache_latent_s_per_it_long": 18.0,
+      "cache_text_s_per_it": 1.6,
+      "train_s_per_step": 5.0,
+      "compile_off_required": true
+    },
+    "default": {
+      "usd_per_hr_hint": 2.19,
+      "cache_latent_s_per_it_short": 3.0,
+      "cache_latent_s_per_it_long": 20.0,
+      "cache_text_s_per_it": 2.0,
+      "train_s_per_step": 6.0,
+      "compile_off_required": true
+    }
+  }
+}

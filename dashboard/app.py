@@ -1,0 +1,751 @@
+#!/usr/bin/env python3
+# created: 2026-12-06T02:03:00-08:00
+# updated: 2026-12-06T02:04:00-08:00
+"""Rundrop Deck — Ostris-shaped job console for Wan 2.2 musubi on Runpod (:8675)."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+PRODUCT = "Rundrop Deck"
+PRODUCT_SLUG = "rundrop-deck"
+# updated: 2026-12-06T02:04:00-08:00
+
+HERE = Path(__file__).resolve().parent
+WORK = Path(os.environ.get("WORK_ROOT", "/workspace"))
+JOB = WORK / "job"
+TRAIN_DIR = WORK / "musubi-train"
+OUTPUTS = WORK / "outputs"
+DATASETS = WORK / "datasets" / "rekha"
+START_TRAIN = TRAIN_DIR / "start_train.sh"
+DATASET_TOML = TRAIN_DIR / "dataset-config.toml"
+MNT_JOB = Path("/mnt/job")
+
+SCHEMA_PATH = HERE / "config_schema.json"
+BENCH_PATH = HERE / "benchmarks.json"
+STATIC = HERE / "static"
+
+app = FastAPI(title=PRODUCT, version="0.1.0")
+if STATIC.is_dir():
+    app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _auth(
+    authorization: str | None = Header(default=None),
+    token: str | None = Query(default=None),
+) -> None:
+    expected = os.environ.get("DASH_TOKEN") or os.environ.get("JUPYTER_PASSWORD") or ""
+    if not expected:
+        return
+    got = token or ""
+    if authorization and authorization.lower().startswith("bearer "):
+        got = authorization.split(" ", 1)[1].strip()
+    if got != expected:
+        raise HTTPException(401, "unauthorized — pass ?token= or Bearer (JUPYTER_PASSWORD / DASH_TOKEN)")
+
+
+def _read_json(path: Path, default: Any) -> Any:
+    if not path.is_file():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def _write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def _default_config() -> dict[str, Any]:
+    schema = _read_json(SCHEMA_PATH, {"groups": []})
+    cfg: dict[str, Any] = {
+        "_product": PRODUCT,
+        "_updated": _now(),
+        "expert": "low",
+        "torch_compile_disable": True,
+    }
+    expert = "low"
+    for g in schema.get("groups", []):
+        for f in g.get("fields", []):
+            key = f["key"]
+            if "default_by_expert" in f:
+                cfg[key] = f["default_by_expert"].get(expert, f["default_by_expert"].get("low"))
+            elif "default" in f:
+                cfg[key] = f["default"]
+    return cfg
+
+
+def _ensure_job_files() -> None:
+    JOB.mkdir(parents=True, exist_ok=True)
+    OUTPUTS.mkdir(parents=True, exist_ok=True)
+    DATASETS.mkdir(parents=True, exist_ok=True)
+    (DATASETS / "images").mkdir(exist_ok=True)
+    (DATASETS / "videos").mkdir(exist_ok=True)
+    if not (JOB / "config.json").is_file():
+        _write_json(JOB / "config.json", _default_config())
+    if not (JOB / "queue.json").is_file():
+        _write_json(JOB / "queue.json", {"_updated": _now(), "items": []})
+    if not (JOB / "progress.json").is_file():
+        _write_json(
+            JOB / "progress.json",
+            {
+                "_updated": _now(),
+                "product": PRODUCT,
+                "status": "idle",
+                "phase": "idle",
+                "milestones": [],
+            },
+        )
+
+
+def _mirror_progress(progress: dict[str, Any]) -> None:
+    _write_json(JOB / "progress.json", progress)
+    job_id = progress.get("job_id") or progress.get("dual_job_id") or "local"
+    if MNT_JOB.exists() or Path("/mnt").exists():
+        try:
+            dest = MNT_JOB / str(job_id) / "progress.json"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            _write_json(dest, progress)
+        except Exception:
+            pass
+
+
+def _sh(cmd: list[str], timeout: int = 15) -> str:
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return (r.stdout or "") + (r.stderr or "")
+    except Exception as e:
+        return str(e)
+
+
+def _gpu_info() -> dict[str, Any]:
+    out = _sh(
+        [
+            "nvidia-smi",
+            "--query-gpu=name,utilization.gpu,memory.used,memory.total",
+            "--format=csv,noheader,nounits",
+        ]
+    )
+    line = out.strip().splitlines()[0] if out.strip() else ""
+    parts = [p.strip() for p in line.split(",")]
+    if len(parts) >= 4:
+        return {
+            "name": parts[0],
+            "util_pct": float(parts[1] or 0),
+            "mem_used_mb": float(parts[2] or 0),
+            "mem_total_mb": float(parts[3] or 0),
+        }
+    return {"name": "unknown", "util_pct": 0, "mem_used_mb": 0, "mem_total_mb": 0}
+
+
+def _disk(path: Path) -> dict[str, Any]:
+    try:
+        u = shutil.disk_usage(path)
+        return {"path": str(path), "free_gb": round(u.free / 1e9, 2), "total_gb": round(u.total / 1e9, 2)}
+    except Exception:
+        return {"path": str(path), "free_gb": None, "total_gb": None}
+
+
+def _inductor_workers() -> int:
+    out = _sh(["bash", "-lc", "ps -eo cmd | grep -E 'inductor|torchinductor' | grep -v grep | wc -l"])
+    try:
+        return int(out.strip().splitlines()[-1])
+    except Exception:
+        return 0
+
+
+def _tmux_sessions() -> list[str]:
+    out = _sh(["tmux", "ls"])
+    if "no server" in out.lower() or "error" in out.lower():
+        return []
+    return [ln.split(":")[0] for ln in out.splitlines() if ":" in ln]
+
+
+def _compile_off_ok() -> bool:
+    if not START_TRAIN.is_file():
+        return False
+    return "TORCH_COMPILE_DISABLE=1" in START_TRAIN.read_text(encoding="utf-8", errors="ignore")
+
+
+def _parse_log_tail(expert: str, n: int = 80) -> dict[str, Any]:
+    log = OUTPUTS / f"train_{expert}.log"
+    text = ""
+    if log.is_file():
+        lines = log.read_text(encoding="utf-8", errors="ignore").splitlines()
+        text = "\n".join(lines[-n:])
+    phase = "idle"
+    if "Encoding dataset" in text or "wan_cache_latents" in text or "cache_latents" in text:
+        phase = "caching_latents"
+    if "cache_text" in text or "text_encoder" in text.lower():
+        phase = "caching_text"
+    if "wan_train_network" in text or "Trainable" in text or "epoch" in text.lower():
+        phase = "training"
+    if "Saving" in text or "saved" in text.lower():
+        phase = "saving"
+    if "Training exit code: 0" in text:
+        phase = "done"
+    if "Traceback" in text or "ERROR" in text:
+        phase = "error"
+    s_it = None
+    m = re.findall(r"([\d.]+)s/it", text)
+    if m:
+        try:
+            s_it = float(m[-1])
+        except Exception:
+            pass
+    epoch = None
+    em = re.findall(r"epoch\s*[:=]?\s*(\d+)", text, re.I)
+    if em:
+        epoch = int(em[-1])
+    step = None
+    sm = re.findall(r"step\s*[:=]?\s*(\d+)", text, re.I)
+    if sm:
+        step = int(sm[-1])
+    return {
+        "expert": expert,
+        "log_path": str(log),
+        "tail": text,
+        "phase": phase,
+        "s_per_it": s_it,
+        "epoch": epoch,
+        "step": step,
+    }
+
+
+def _loss_series(max_points: int = 500) -> dict[str, Any]:
+    """Best-effort TB scalar read; empty if no events yet."""
+    points: list[dict[str, float]] = []
+    milestones: list[dict[str, Any]] = []
+    logs_root = OUTPUTS
+    event_files: list[Path] = []
+    if logs_root.is_dir():
+        event_files = list(logs_root.rglob("events.out.tfevents.*"))
+    if not event_files:
+        return {"points": points, "milestones": milestones, "source": None}
+    event_files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    chosen = event_files[0]
+    try:
+        from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+
+        ea = EventAccumulator(str(chosen.parent), size_guidance={"scalars": max_points})
+        ea.Reload()
+        tags = ea.Tags().get("scalars") or []
+        tag = next((t for t in tags if "loss" in t.lower()), tags[0] if tags else None)
+        if tag:
+            for e in ea.Scalars(tag)[-max_points:]:
+                points.append({"step": float(e.step), "value": float(e.value)})
+        # epoch-ish milestones every save_every from config
+        cfg = _read_json(JOB / "config.json", {})
+        try:
+            save_every = int(cfg.get("save_every_n_epochs") or 5)
+        except Exception:
+            save_every = 5
+        if points:
+            max_step = int(points[-1]["step"])
+            for s in range(0, max_step + 1, max(1, save_every)):
+                milestones.append({"step": s, "label": f"save@{s}", "kind": "save"})
+            milestones.append({"step": 0, "label": "train_start", "kind": "phase"})
+        return {"points": points, "milestones": milestones, "source": str(chosen), "tag": tag}
+    except Exception as e:
+        return {"points": points, "milestones": milestones, "source": str(chosen), "error": str(e)}
+
+
+def _benchmark_for(gpu_name: str) -> dict[str, Any]:
+    bench = _read_json(BENCH_PATH, {"gpus": {}})
+    gpus = bench.get("gpus") or {}
+    if gpu_name in gpus:
+        return gpus[gpu_name]
+    for k, v in gpus.items():
+        if k != "default" and k.lower() in gpu_name.lower():
+            return v
+    return gpus.get("default") or {}
+
+
+def _eta_burn(status: dict[str, Any], loginfo: dict[str, Any]) -> dict[str, Any]:
+    gpu = status.get("gpu") or {}
+    b = _benchmark_for(gpu.get("name") or "")
+    usd = float(os.environ.get("POD_USD_PER_HR") or b.get("usd_per_hr_hint") or 2.19)
+    live = loginfo.get("s_per_it")
+    rate = float(live or b.get("train_s_per_step") or b.get("cache_latent_s_per_it_short") or 5.0)
+    rate_source = "live" if live else "benchmark"
+    cfg = _read_json(JOB / "config.json", {})
+    try:
+        max_epochs = int(cfg.get("max_epochs") or 20)
+    except Exception:
+        max_epochs = 20
+    epoch = loginfo.get("epoch") or 0
+    remaining_epochs = max(0, max_epochs - int(epoch))
+    # rough: assume ~100 steps/epoch if unknown
+    steps_per_epoch = 100
+    eta_s = remaining_epochs * steps_per_epoch * rate
+    if loginfo.get("phase") in ("caching_latents", "caching_text"):
+        eta_s = 200 * rate  # rough remaining cache its
+    progress = _read_json(JOB / "progress.json", {})
+    started = progress.get("started_ts")
+    elapsed_h = 0.0
+    if started:
+        try:
+            elapsed_h = max(0.0, (time.time() - float(started)) / 3600.0)
+        except Exception:
+            pass
+    return {
+        "usd_per_hr": usd,
+        "rate_s": rate,
+        "rate_source": rate_source,
+        "eta_seconds": round(eta_s),
+        "eta_human": f"{int(eta_s // 3600)}h {int((eta_s % 3600) // 60)}m",
+        "elapsed_usd": round(elapsed_h * usd, 2),
+        "projected_usd": round((elapsed_h + eta_s / 3600.0) * usd, 2),
+        "gpu_benchmark": b,
+    }
+
+
+def _list_checkpoints() -> list[dict[str, Any]]:
+    roots = [OUTPUTS, WORK / "outputs" / "resume_checkpoints", Path("/mnt/loras")]
+    found: list[dict[str, Any]] = []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for p in root.rglob("*.safetensors"):
+            try:
+                st = p.stat()
+                found.append(
+                    {
+                        "path": str(p),
+                        "name": p.name,
+                        "size_mb": round(st.st_size / 1e6, 2),
+                        "mtime": st.st_mtime,
+                    }
+                )
+            except Exception:
+                pass
+    found.sort(key=lambda x: x["mtime"], reverse=True)
+    return found[:100]
+
+
+def _cache_status() -> list[dict[str, Any]]:
+    rows = []
+    for sub in ("images", "videos"):
+        base = DATASETS / sub
+        caches = []
+        if base.is_dir():
+            for c in base.glob("cache*"):
+                if c.is_dir():
+                    n = sum(1 for _ in c.rglob("*") if _.is_file())
+                    caches.append({"path": str(c), "files": n})
+        media = 0
+        if base.is_dir():
+            media = sum(
+                1
+                for f in base.iterdir()
+                if f.is_file() and f.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".mp4", ".webm", ".mov"}
+            )
+        rows.append({"bucket": sub, "media_files": media, "caches": caches})
+    return rows
+
+
+class ConfigBody(BaseModel):
+    config: dict[str, Any]
+
+
+class YamlBody(BaseModel):
+    yaml_text: str
+
+
+class TomlBody(BaseModel):
+    toml_text: str
+
+
+class QueueEnqueue(BaseModel):
+    expert: str | None = None
+    dual: bool = False
+    dual_order: list[str] | None = None
+
+
+class TrainAction(BaseModel):
+    expert: str
+    dual_job_id: str | None = None
+
+
+class CacheAction(BaseModel):
+    action: str  # clear_latent | clear_text
+
+
+@app.on_event("startup")
+def _startup() -> None:
+    # updated: 2026-12-06T02:04:00-08:00
+    _ensure_job_files()
+
+
+@app.get("/", response_class=HTMLResponse)
+def index(token: str | None = None) -> HTMLResponse:
+    _ = token
+    index_path = STATIC / "index.html"
+    if not index_path.is_file():
+        return HTMLResponse(f"<h1>{PRODUCT}</h1><p>static/index.html missing</p>", status_code=500)
+    html = index_path.read_text(encoding="utf-8")
+    html = html.replace("{{PRODUCT}}", PRODUCT).replace("{{PRODUCT_SLUG}}", PRODUCT_SLUG)
+    return HTMLResponse(html)
+
+
+@app.get("/api/meta")
+def meta(_: None = Depends(_auth)) -> dict[str, Any]:
+    return {
+        "product": PRODUCT,
+        "slug": PRODUCT_SLUG,
+        "port": 8675,
+        "work": str(WORK),
+        "compile_off_ok": _compile_off_ok(),
+    }
+
+
+@app.get("/api/schema")
+def schema(_: None = Depends(_auth)) -> Any:
+    return _read_json(SCHEMA_PATH, {})
+
+
+@app.get("/api/config")
+def get_config(_: None = Depends(_auth)) -> Any:
+    _ensure_job_files()
+    return _read_json(JOB / "config.json", _default_config())
+
+
+@app.put("/api/config")
+def put_config(body: ConfigBody, _: None = Depends(_auth)) -> Any:
+    cfg = dict(body.config)
+    cfg["torch_compile_disable"] = True
+    cfg["_product"] = PRODUCT
+    cfg["_updated"] = _now()
+    _write_json(JOB / "config.json", cfg)
+    # yaml mirror
+    try:
+        import yaml  # type: ignore
+
+        (JOB / "config.override.yaml").write_text(
+            yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8"
+        )
+    except Exception:
+        (JOB / "config.override.yaml").write_text(
+            json.dumps(cfg, indent=2), encoding="utf-8"
+        )
+    return cfg
+
+
+@app.get("/api/config/yaml")
+def get_yaml(_: None = Depends(_auth)) -> dict[str, str]:
+    p = JOB / "config.override.yaml"
+    if p.is_file():
+        return {"yaml_text": p.read_text(encoding="utf-8")}
+    cfg = _read_json(JOB / "config.json", _default_config())
+    try:
+        import yaml  # type: ignore
+
+        return {"yaml_text": yaml.safe_dump(cfg, sort_keys=False)}
+    except Exception:
+        return {"yaml_text": json.dumps(cfg, indent=2)}
+
+
+@app.put("/api/config/yaml")
+def put_yaml(body: YamlBody, _: None = Depends(_auth)) -> Any:
+    text = body.yaml_text
+    try:
+        import yaml  # type: ignore
+
+        cfg = yaml.safe_load(text) or {}
+    except Exception:
+        cfg = json.loads(text)
+    if not isinstance(cfg, dict):
+        raise HTTPException(400, "YAML/JSON must be a mapping")
+    return put_config(ConfigBody(config=cfg))
+
+
+@app.get("/api/dataset/toml")
+def get_toml(_: None = Depends(_auth)) -> dict[str, str]:
+    if DATASET_TOML.is_file():
+        return {"toml_text": DATASET_TOML.read_text(encoding="utf-8")}
+    example = TRAIN_DIR / "dataset-config.toml.example"
+    if example.is_file():
+        return {"toml_text": example.read_text(encoding="utf-8")}
+    return {"toml_text": ""}
+
+
+@app.put("/api/dataset/toml")
+def put_toml(body: TomlBody, _: None = Depends(_auth)) -> dict[str, str]:
+    DATASET_TOML.parent.mkdir(parents=True, exist_ok=True)
+    DATASET_TOML.write_text(body.toml_text, encoding="utf-8")
+    return {"ok": "true", "path": str(DATASET_TOML)}
+
+
+@app.get("/api/status")
+def status(_: None = Depends(_auth)) -> dict[str, Any]:
+    _ensure_job_files()
+    gpu = _gpu_info()
+    expert = (_read_json(JOB / "config.json", {}) or {}).get("expert") or "low"
+    loginfo = _parse_log_tail(str(expert))
+    st = {
+        "product": PRODUCT,
+        "ts": _now(),
+        "gpu": gpu,
+        "disk_workspace": _disk(WORK),
+        "disk_mnt": _disk(Path("/mnt")) if Path("/mnt").exists() else None,
+        "tmux": _tmux_sessions(),
+        "inductor_workers": _inductor_workers(),
+        "compile_off_ok": _compile_off_ok(),
+        "cache": _cache_status(),
+        "log": loginfo,
+        "eta": _eta_burn({"gpu": gpu}, loginfo),
+        "progress": _read_json(JOB / "progress.json", {}),
+    }
+    return st
+
+
+@app.get("/api/log")
+def log(expert: str = "low", n: int = 120, _: None = Depends(_auth)) -> dict[str, Any]:
+    return _parse_log_tail(expert, n)
+
+
+@app.get("/api/loss")
+def loss(_: None = Depends(_auth)) -> dict[str, Any]:
+    return _loss_series()
+
+
+@app.get("/api/progress")
+def progress(_: None = Depends(_auth)) -> Any:
+    """Canonical progress for agent poll → local rundrop progress.json."""
+    _ensure_job_files()
+    return _read_json(JOB / "progress.json", {})
+
+
+@app.get("/api/checkpoints")
+def checkpoints(_: None = Depends(_auth)) -> dict[str, Any]:
+    return {"items": _list_checkpoints()}
+
+
+@app.get("/api/queue")
+def get_queue(_: None = Depends(_auth)) -> Any:
+    _ensure_job_files()
+    return _read_json(JOB / "queue.json", {"items": []})
+
+
+@app.post("/api/queue/enqueue")
+def enqueue(body: QueueEnqueue, _: None = Depends(_auth)) -> Any:
+    _ensure_job_files()
+    q = _read_json(JOB / "queue.json", {"items": []})
+    items = q.get("items") or []
+    cfg = _read_json(JOB / "config.json", _default_config())
+    if body.dual:
+        dual_id = f"dual-{uuid.uuid4().hex[:8]}"
+        order = body.dual_order or ["low", "high"]
+        for ex in order:
+            items.append(
+                {
+                    "id": f"{ex}-{uuid.uuid4().hex[:6]}",
+                    "expert": ex,
+                    "dual_job_id": dual_id,
+                    "status": "queued",
+                    "created": _now(),
+                    "config_snapshot": {**cfg, "expert": ex},
+                }
+            )
+        q["dual_job_id"] = dual_id
+    else:
+        ex = body.expert or cfg.get("expert") or "low"
+        items.append(
+            {
+                "id": f"{ex}-{uuid.uuid4().hex[:6]}",
+                "expert": ex,
+                "dual_job_id": None,
+                "status": "queued",
+                "created": _now(),
+                "config_snapshot": {**cfg, "expert": ex},
+            }
+        )
+    q["items"] = items
+    q["_updated"] = _now()
+    q["_product"] = PRODUCT
+    _write_json(JOB / "queue.json", q)
+    return q
+
+
+@app.post("/api/train/start")
+def train_start(body: TrainAction, _: None = Depends(_auth)) -> dict[str, Any]:
+    if not _compile_off_ok():
+        raise HTTPException(400, "start_train.sh missing TORCH_COMPILE_DISABLE=1 — refuse start")
+    if not START_TRAIN.is_file():
+        raise HTTPException(400, f"missing {START_TRAIN}")
+    expert = body.expert
+    cfg = _read_json(JOB / "config.json", {})
+    cfg["expert"] = expert
+    cfg["torch_compile_disable"] = True
+    _write_json(JOB / "config.json", cfg)
+    env = os.environ.copy()
+    env["TORCH_COMPILE_DISABLE"] = "1"
+    env["TORCHDYNAMO_DISABLE"] = "1"
+    env["JOB_CONFIG"] = str(JOB / "config.json")
+    if cfg.get("cache_num_workers"):
+        env["CACHE_NUM_WORKERS"] = str(cfg["cache_num_workers"])
+    if cfg.get("omp_num_threads"):
+        env["OMP_NUM_THREADS"] = str(cfg["omp_num_threads"])
+        env["MKL_NUM_THREADS"] = str(cfg["omp_num_threads"])
+    # honor cache clear before start
+    if cfg.get("cache_mode") == "force_redo":
+        _clear_caches(latent=True, text=False)
+    log_path = OUTPUTS / f"train_{expert}.log"
+    subprocess.Popen(
+        ["bash", str(START_TRAIN), expert],
+        cwd=str(TRAIN_DIR),
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    prog = {
+        "_updated": _now(),
+        "product": PRODUCT,
+        "status": "running",
+        "phase": "starting",
+        "expert": expert,
+        "dual_job_id": body.dual_job_id,
+        "job_id": body.dual_job_id or f"single-{expert}",
+        "started_ts": time.time(),
+        "log": str(log_path),
+        "milestones": [{"ts": _now(), "label": "train_start", "kind": "phase"}],
+    }
+    _mirror_progress(prog)
+    # mark queue item
+    q = _read_json(JOB / "queue.json", {"items": []})
+    for it in q.get("items") or []:
+        if it.get("expert") == expert and it.get("status") == "queued":
+            it["status"] = "running"
+            it["started"] = _now()
+            break
+    q["_updated"] = _now()
+    _write_json(JOB / "queue.json", q)
+    return {"ok": True, "expert": expert, "product": PRODUCT}
+
+
+@app.post("/api/train/stop")
+def train_stop(body: TrainAction, _: None = Depends(_auth)) -> dict[str, Any]:
+    expert = body.expert
+    _sh(["tmux", "kill-session", "-t", f"train-{expert}"])
+    # legacy session name
+    _sh(["tmux", "kill-session", "-t", "train"])
+    prog = _read_json(JOB / "progress.json", {})
+    prog.update(
+        {
+            "_updated": _now(),
+            "status": "stopped",
+            "phase": "stopped",
+            "expert": expert,
+        }
+    )
+    ms = prog.get("milestones") or []
+    ms.append({"ts": _now(), "label": "stopped", "kind": "phase"})
+    prog["milestones"] = ms
+    _mirror_progress(prog)
+    q = _read_json(JOB / "queue.json", {"items": []})
+    for it in q.get("items") or []:
+        if it.get("expert") == expert and it.get("status") == "running":
+            it["status"] = "stopped"
+            it["finished"] = _now()
+    _write_json(JOB / "queue.json", q)
+    return {"ok": True, "expert": expert}
+
+
+def _clear_caches(latent: bool, text: bool) -> list[str]:
+    removed = []
+    if latent:
+        for sub in ("images", "videos"):
+            base = DATASETS / sub
+            if base.is_dir():
+                for c in base.glob("cache*"):
+                    if c.is_dir():
+                        shutil.rmtree(c, ignore_errors=True)
+                        removed.append(str(c))
+    if text:
+        # text caches often sit beside dataset cache dirs as *.npz
+        for p in DATASETS.rglob("*text*"):
+            if p.is_dir() and "cache" in p.name.lower():
+                shutil.rmtree(p, ignore_errors=True)
+                removed.append(str(p))
+    return removed
+
+
+@app.post("/api/cache")
+def cache_action(body: CacheAction, _: None = Depends(_auth)) -> dict[str, Any]:
+    if body.action == "clear_latent":
+        return {"removed": _clear_caches(True, False)}
+    if body.action == "clear_text":
+        return {"removed": _clear_caches(False, True)}
+    raise HTTPException(400, "action must be clear_latent or clear_text")
+
+
+@app.post("/api/upload")
+async def upload(
+    kind: str = Query("images"),
+    file: UploadFile = File(...),
+    _: None = Depends(_auth),
+) -> dict[str, Any]:
+    if kind not in ("images", "videos"):
+        raise HTTPException(400, "kind=images|videos")
+    dest_dir = DATASETS / kind
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    name = Path(file.filename or "upload.bin").name
+    dest = dest_dir / name
+    data = await file.read()
+    dest.write_bytes(data)
+    return {"ok": True, "path": str(dest), "bytes": len(data)}
+
+
+@app.get("/api/samples")
+def samples(_: None = Depends(_auth)) -> dict[str, Any]:
+    imgs = []
+    img_dir = DATASETS / "images"
+    if img_dir.is_dir():
+        for p in sorted(img_dir.iterdir())[:40]:
+            if p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+                imgs.append({"path": str(p), "name": p.name, "url": f"/api/file?path={p}"})
+    ckpts = _list_checkpoints()[:10]
+    sample_dir_files = []
+    for p in OUTPUTS.rglob("*"):
+        if "samples" in p.parts and p.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+            sample_dir_files.append({"path": str(p), "name": p.name, "url": f"/api/file?path={p}"})
+            if len(sample_dir_files) >= 20:
+                break
+    return {"dataset_images": imgs, "checkpoints": ckpts, "train_samples": sample_dir_files}
+
+
+@app.get("/api/file")
+def get_file(path: str, _: None = Depends(_auth)) -> FileResponse:
+    p = Path(path).resolve()
+    allowed = [WORK.resolve(), Path("/mnt").resolve()]
+    if not any(str(p).startswith(str(a)) for a in allowed):
+        raise HTTPException(403, "path not allowed")
+    if not p.is_file():
+        raise HTTPException(404, "missing")
+    return FileResponse(str(p))
+
+
+@app.get("/healthz")
+def healthz() -> dict[str, str]:
+    return {"product": PRODUCT, "ok": "true"}

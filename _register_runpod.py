@@ -91,10 +91,11 @@ def entrypoint_cmd() -> str:
 
 def create_template() -> None:
     tpl = {
-        "name": "rundrop-musubi-wan22-i2v",
+        # updated: 2026-12-06T02:04:00-08:00 — Rundrop Deck :8675
+        "name": "Wan 2.2 Trainer + Rundrop Deck",
         "image": "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04",
         "disk": 80,
-        "ports": ["22/tcp", "8888/http", "6006/http"],
+        "ports": ["22/tcp", "8888/http", "6006/http", "8675/http"],
         "startSsh": True,
         "startJupyter": True,
         "public": False,
@@ -118,21 +119,30 @@ def create_template() -> None:
         "entrypoint": ["/bin/bash", "-lc"],
         "cmd": [entrypoint_cmd()],
     }
+    # updated: 2026-12-06T02:04:00-08:00 — match known id / legacy names
+    known_ids = {"oebsqy9sjw"}
+    known_names = {
+        "rundrop-musubi-wan22-i2v",
+        "Wan 2.2 Trainer + Rundrop Deck",
+        "Wan 2.2 Trainer Secure (>=60GB)",
+    }
     listed = api("GET", "/templates?limit=100").get("templates") or []
     for t in listed:
-        if t.get("name") == "rundrop-musubi-wan22-i2v":
-            tid = t.get("id")
+        tid = t.get("id")
+        if tid in known_ids or t.get("name") in known_names:
             api(
                 "PATCH",
                 f"/templates/{tid}",
                 {
+                    "name": tpl["name"],
+                    "ports": tpl["ports"],
                     "entrypoint": tpl["entrypoint"],
                     "cmd": tpl["cmd"],
                     "env": tpl["env"],
                     "allowedCudaVersions": tpl["allowedCudaVersions"],
                 },
             )
-            print(f"TEMPLATE_UPDATED id={tid} name={t.get('name')}")
+            print(f"TEMPLATE_UPDATED id={tid} name={tpl['name']} ports={tpl['ports']}")
             return
     out = api("POST", "/templates", tpl)
     print(
