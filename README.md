@@ -28,7 +28,7 @@ Agent poll: `GET /api/progress` → local rundrop `progress.json`. Launch train 
 |---|---|
 | Work on **`/workspace`** (container disk) | Mount global volume at **`/workspace`** — git/chmod fails → exit 128 loop |
 | Optional global at **`/mnt`** for LoRAs/datasets keep | Expect Community + global (Community cannot mount global) |
-| Wait for boot: Jupyter **:8888** + TensorBoard **:6006** + **wamuStudio :8675** | Panic if Connect shows Initializing before boot finishes deps |
+| Wait for boot: Jupyter **:8888** + **wamuStudio :8675** self-boot early (before musubi pip); TB **:6006** after deps | Panic forever — early HTTP should answer; if Jupyter flakes use wamuStudio upload + watchdog restarts |
 | After musubi deps, torch is re-pinned **2.4.1 + torchvision 0.19.1** | Leave torch 2.15 + old torchvision (breaks `torchvision::nms`) |
 | Start train via `start_train.sh` / wamuStudio (compile **off**) | Run raw python without `TORCH_COMPILE_DISABLE` — inductor thrash on cache |
 

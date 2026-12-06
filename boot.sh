@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # created: 2026-12-05T21:55:00-08:00
-# updated: 2026-12-06T02:04:00-08:00
+# updated: 2026-12-06T02:16:00-08:00
 # Wan 2.2 Trainer boot — Secure, /workspace; Jupyter :8888 + TB :6006 + wamuStudio :8675.
+# Jupyter/wamuStudio self-boot early so Connect is not stuck Initializing during musubi pip.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -65,11 +66,68 @@ if [[ -n "${GH_TOKEN:-}" ]] && command -v gh >/dev/null 2>&1; then
   gh auth setup-git 2>/dev/null || true
 fi
 
-mkdir -p "$TRAIN_DIR" "$MUSUBI_DIR" "$WORK/datasets" "$WORK/outputs" "$WORK/hf-cache"
+mkdir -p "$TRAIN_DIR" "$MUSUBI_DIR" "$WORK/datasets" "$WORK/outputs" "$WORK/hf-cache" "$WORK/job"
 
 export HF_HOME="$WORK/hf-cache"
 export HF_HUB_CACHE="$WORK/hf-cache"
 export HF_HUB_ENABLE_HF_TRANSFER=1
+
+# --- HTTP helpers (early self-boot for Connect probes) ---
+# updated: 2026-12-06T02:16:00-08:00
+port_up() {
+  local p="$1"
+  if command -v ss >/dev/null 2>&1; then
+    ss -lnt 2>/dev/null | grep -q ":${p} " && return 0
+  fi
+  if command -v curl >/dev/null 2>&1; then
+    curl -sf -o /dev/null --max-time 1 "http://127.0.0.1:${p}/" && return 0
+  fi
+  return 1
+}
+
+start_jupyter() {
+  # jupyter-lab must NOT get a trailing "lab" arg — becomes cwd /lab and dies.
+  if port_up 8888; then
+    echo "[boot] Jupyter already listening :8888"
+    return 0
+  fi
+  if command -v jupyter-lab >/dev/null 2>&1; then
+    nohup jupyter-lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
+      --ServerApp.token="${JUPYTER_PASSWORD:-}" \
+      --ServerApp.password="" \
+      --ServerApp.root_dir="${WORK:-/workspace}" \
+      >/tmp/jupyter.log 2>&1 &
+    echo "[boot] Jupyter Lab :8888 pid=$! (jupyter-lab; token=JUPYTER_PASSWORD)"
+  elif command -v jupyter >/dev/null 2>&1; then
+    nohup jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
+      --ServerApp.token="${JUPYTER_PASSWORD:-}" \
+      --ServerApp.password="" \
+      --ServerApp.root_dir="${WORK:-/workspace}" \
+      >/tmp/jupyter.log 2>&1 &
+    echo "[boot] Jupyter Lab :8888 pid=$! (jupyter lab; token=JUPYTER_PASSWORD)"
+  else
+    echo "[boot] WARN: jupyter not found yet"
+    return 1
+  fi
+}
+
+start_wamu() {
+  local dir="${1:-$TRAIN_DIR/dashboard}"
+  if port_up 8675; then
+    echo "[boot] wamuStudio already listening :8675"
+    return 0
+  fi
+  if [[ ! -f "$dir/app.py" ]]; then
+    echo "[boot] WARN: wamuStudio missing at $dir"
+    return 1
+  fi
+  chmod +x "$dir/run.sh" 2>/dev/null || true
+  nohup bash "$dir/run.sh" >/tmp/wamuStudio.log 2>&1 &
+  echo "[boot] wamuStudio :8675 pid=$! (self-boot; log=/tmp/wamuStudio.log)"
+}
+
+# Bring Jupyter up BEFORE long musubi pip so Connect :8888 is not Initializing for minutes.
+start_jupyter || true
 
 # --- clone helpers (global volumes reject chmod/locks — keep git on container disk) ---
 # updated: 2026-12-05T22:31:00-08:00
@@ -95,6 +153,11 @@ clone_or_sync() {
 # --- clone train repo ---
 # updated: 2026-12-05T22:31:00-08:00
 clone_or_sync "$TRAIN_REPO" "$TRAIN_DIR"
+
+# Early wamuStudio (after TRAIN_DIR exists) — Connect :8675 while musubi still installing.
+# updated: 2026-12-06T02:16:00-08:00
+pip3 install -q fastapi uvicorn python-multipart pyyaml 2>/dev/null || true
+start_wamu "$TRAIN_DIR/dashboard" || true
 
 # --- clone musubi ---
 # updated: 2026-12-05T22:31:00-08:00
@@ -160,47 +223,42 @@ touch "$WORK/outputs/train_high.log" "$WORK/outputs/train_low.log"
 ) &
 echo "[boot] log-forwarder pid=$! → Container Logs"
 
-# --- Jupyter :8888 (entrypoint overrides Runpod startJupyter) ---
-# updated: 2026-12-06T00:12:00-08:00
-# jupyter-lab binary must NOT get a trailing "lab" arg — that becomes cwd /lab and dies:
-#   "No such file or directory: /lab" → Connect stays Initializing forever.
-if command -v jupyter-lab >/dev/null 2>&1; then
-  nohup jupyter-lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
-    --ServerApp.token="${JUPYTER_PASSWORD:-}" \
-    --ServerApp.password="" \
-    --ServerApp.root_dir="${WORK:-/workspace}" \
-    >/tmp/jupyter.log 2>&1 &
-  echo "[boot] Jupyter Lab :8888 pid=$! (jupyter-lab; token=JUPYTER_PASSWORD)"
-elif command -v jupyter >/dev/null 2>&1; then
-  nohup jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
-    --ServerApp.token="${JUPYTER_PASSWORD:-}" \
-    --ServerApp.password="" \
-    --ServerApp.root_dir="${WORK:-/workspace}" \
-    >/tmp/jupyter.log 2>&1 &
-  echo "[boot] Jupyter Lab :8888 pid=$! (jupyter lab; token=JUPYTER_PASSWORD)"
-else
-  echo "[boot] WARN: jupyter not found"
-fi
+# --- Ensure HTTP services after deps (idempotent) ---
+# updated: 2026-12-06T02:16:00-08:00
+start_jupyter || true
 
 # --- TensorBoard :6006 (entrypoint overrides Runpod HTTP probe) ---
 # updated: 2026-12-05T22:51:00-08:00
-if command -v tensorboard >/dev/null 2>&1; then
-  nohup tensorboard --logdir="${WORK}/outputs" --host 0.0.0.0 --port 6006 \
-    >/tmp/tensorboard.log 2>&1 &
-  echo "[boot] TensorBoard :6006 pid=$! logdir=${WORK}/outputs"
+if ! port_up 6006; then
+  if command -v tensorboard >/dev/null 2>&1; then
+    nohup tensorboard --logdir="${WORK}/outputs" --host 0.0.0.0 --port 6006 \
+      >/tmp/tensorboard.log 2>&1 &
+    echo "[boot] TensorBoard :6006 pid=$! logdir=${WORK}/outputs"
+  else
+    echo "[boot] WARN: tensorboard not found — :6006 will stay Initializing"
+  fi
 else
-  echo "[boot] WARN: tensorboard not found — :6006 will stay Initializing"
+  echo "[boot] TensorBoard already listening :6006"
 fi
 
-# --- wamuStudio :8675 (Ostris-shaped job console) ---
-# updated: 2026-12-06T02:04:00-08:00
-WAMU_DIR="$TRAIN_DIR/dashboard"
-if [[ -f "$WAMU_DIR/app.py" ]]; then
-  nohup bash "$WAMU_DIR/run.sh" >/tmp/wamuStudio.log 2>&1 &
-  echo "[boot] wamuStudio :8675 pid=$! (product=wamuStudio; log=/tmp/wamuStudio.log)"
-else
-  echo "[boot] WARN: wamuStudio missing at $WAMU_DIR — pull latest TRAIN_REPO"
-fi
+start_wamu "$TRAIN_DIR/dashboard" || true
+
+# Watchdog: Jupyter flakes under load — restart if :8888 drops. Prefer wamuStudio for uploads.
+# updated: 2026-12-06T02:16:00-08:00
+(
+  while true; do
+    sleep 45
+    if ! port_up 8888; then
+      echo "[boot] watchdog: Jupyter :8888 down — restart"
+      start_jupyter || true
+    fi
+    if ! port_up 8675; then
+      echo "[boot] watchdog: wamuStudio :8675 down — restart"
+      start_wamu "$TRAIN_DIR/dashboard" || true
+    fi
+  done
+) >/tmp/http-watchdog.log 2>&1 &
+echo "[boot] http-watchdog pid=$! (jupyter+wamuStudio)"
 
 # Keep container alive for SSH
 sleep infinity
