@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- created: 2026-12-06T02:04:00-08:00 -->
-<!-- updated: 2026-12-06T02:04:00-08:00 -->
+<!-- updated: 2026-12-06T02:14:00-08:00 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -8,16 +8,31 @@
   <title>{{PRODUCT}}</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
-    :root {
-      --bg: #0f1419;
-      --panel: #1a222c;
-      --text: #e7ecf1;
-      --muted: #8b9aab;
-      --accent: #3d9cf0;
-      --ok: #3ecf8e;
-      --warn: #f0b429;
-      --bad: #f07178;
-      --border: #2a3542;
+    /* themes — preview https://puppal1.github.io/rundrop-musubi-wan22-i2v/ · user switchable */
+    :root, [data-theme="slate"] {
+      --bg: #0f1419; --panel: #1a222c; --text: #e7ecf1; --muted: #8b9aab;
+      --accent: #3d9cf0; --ok: #3ecf8e; --warn: #f0b429; --bad: #f07178;
+      --border: #2a3542; --header: #15202b; --log: #0a0e12; --act-fg: #041018;
+    }
+    [data-theme="teal"] {
+      --bg: #0b1210; --panel: #13201c; --text: #e6f2ec; --muted: #7fa396;
+      --accent: #2dd4a8; --ok: #5eead4; --warn: #e8c547; --bad: #fb7185;
+      --border: #243832; --header: #0f1a16; --log: #070d0b; --act-fg: #04140f;
+    }
+    [data-theme="amber"] {
+      --bg: #12100c; --panel: #1c1914; --text: #f3efe6; --muted: #a89a82;
+      --accent: #e8a54b; --ok: #86c99a; --warn: #f0c674; --bad: #e06c75;
+      --border: #3a3428; --header: #18140f; --log: #0c0a08; --act-fg: #1a1005;
+    }
+    [data-theme="paper"] {
+      --bg: #f2f4f7; --panel: #ffffff; --text: #1c2430; --muted: #5b6b7c;
+      --accent: #0b6bcb; --ok: #1a7f4b; --warn: #b45309; --bad: #b42318;
+      --border: #d5dbe3; --header: #e8edf3; --log: #eef1f5; --act-fg: #ffffff;
+    }
+    [data-theme="violet-ink"] {
+      --bg: #0e0f14; --panel: #171925; --text: #eceef6; --muted: #9aa0b8;
+      --accent: #a78bfa; --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
+      --border: #2a2d3d; --header: #12131c; --log: #090a10; --act-fg: #12081f;
     }
     * { box-sizing: border-box; }
     body {
@@ -27,10 +42,17 @@
     header {
       display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
       padding: 0.85rem 1.25rem; border-bottom: 1px solid var(--border);
-      background: linear-gradient(180deg, #15202b, var(--bg));
+      background: linear-gradient(180deg, var(--header), var(--bg));
     }
     header h1 { font-size: 1.15rem; margin: 0; letter-spacing: 0.02em; }
     header .tag { color: var(--muted); font-size: 0.8rem; }
+    .theme-pick {
+      display: flex; align-items: center; gap: 0.35rem; margin-left: 0.5rem;
+      color: var(--muted); font-size: 0.75rem;
+    }
+    .theme-pick select {
+      width: auto; min-width: 9rem; font-size: 0.75rem; padding: 0.3rem 0.4rem;
+    }
     nav { display: flex; gap: 0.35rem; margin-left: auto; }
     nav button {
       background: transparent; border: 1px solid var(--border); color: var(--text);
@@ -62,13 +84,13 @@
     textarea { min-height: 220px; font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem; }
     .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
     button.act {
-      background: var(--accent); color: #041018; border: 0; border-radius: 4px;
+      background: var(--accent); color: var(--act-fg); border: 0; border-radius: 4px;
       padding: 0.45rem 0.85rem; font-weight: 600; cursor: pointer;
     }
     button.act.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); }
     button.act.danger { background: var(--bad); color: #1a0505; }
     pre.log {
-      background: #0a0e12; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--log); border: 1px solid var(--border); border-radius: 6px;
       padding: 0.75rem; max-height: 320px; overflow: auto; font-size: 0.72rem;
       white-space: pre-wrap;
     }
@@ -85,12 +107,21 @@
     .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
   </style>
 </head>
-<body>
+<body data-theme="slate">
   <header>
     <div>
       <h1>{{PRODUCT}}</h1>
       <div class="tag">Wan 2.2 musubi · Connect :8675 · compile-off forced</div>
     </div>
+    <label class="theme-pick">Theme
+      <select id="theme-select" title="Color theme">
+        <option value="slate">Slate Blue</option>
+        <option value="teal">Graphite Teal</option>
+        <option value="amber">Ink Amber</option>
+        <option value="paper">Paper Day</option>
+        <option value="violet-ink">Violet Ink</option>
+      </select>
+    </label>
     <nav>
       <button type="button" data-tab="monitor" class="active">Monitor</button>
       <button type="button" data-tab="config">Config</button>
@@ -166,7 +197,28 @@
     </section>
   </main>
   <script>
-    // updated: 2026-12-06T02:07:00-08:00 — wamuStudio UI
+    // updated: 2026-12-06T02:14:00-08:00 — wamuStudio UI + theme switcher
+    const THEME_KEY = "wamuStudio.theme";
+    function applyTheme(name) {
+      const t = name || "slate";
+      document.body.setAttribute("data-theme", t);
+      const sel = document.getElementById("theme-select");
+      if (sel) sel.value = t;
+      try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
+      if (typeof refreshMonitor === "function") refreshMonitor().catch(() => {});
+    }
+    (function initTheme() {
+      let t = "slate";
+      try { t = localStorage.getItem(THEME_KEY) || t; } catch (_) {}
+      const q = new URLSearchParams(location.search).get("theme");
+      if (q) t = q;
+      document.body.setAttribute("data-theme", t);
+    })();
+    document.getElementById("theme-select")?.addEventListener("change", (e) => applyTheme(e.target.value));
+    const savedTheme = (() => { try { return localStorage.getItem(THEME_KEY) || "slate"; } catch (_) { return "slate"; } })();
+    const themeSel = document.getElementById("theme-select");
+    if (themeSel) themeSel.value = new URLSearchParams(location.search).get("theme") || savedTheme;
+
     const qs = new URLSearchParams(location.search);
     const token = qs.get("token") || "";
     const api = (path, opts = {}) => {
@@ -338,6 +390,9 @@
       const ctx = document.getElementById("lossChart");
       const pts = loss.points || [];
       if (lossChart) lossChart.destroy();
+      const accent = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#3d9cf0";
+      const muted = getComputedStyle(document.body).getPropertyValue("--muted").trim() || "#8b9aab";
+      const border = getComputedStyle(document.body).getPropertyValue("--border").trim() || "#2a3542";
       lossChart = new Chart(ctx, {
         type: "line",
         data: {
@@ -345,16 +400,16 @@
           datasets: [{
             label: loss.tag || "loss",
             data: pts.map(p => p.value),
-            borderColor: "#3d9cf0",
+            borderColor: accent,
             tension: 0.2,
             pointRadius: 0,
           }],
         },
         options: {
-          plugins: { legend: { labels: { color: "#8b9aab" } } },
+          plugins: { legend: { labels: { color: muted } } },
           scales: {
-            x: { ticks: { color: "#8b9aab" }, grid: { color: "#2a3542" } },
-            y: { ticks: { color: "#8b9aab" }, grid: { color: "#2a3542" } },
+            x: { ticks: { color: muted }, grid: { color: border } },
+            y: { ticks: { color: muted }, grid: { color: border } },
           },
         },
       });
