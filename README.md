@@ -1,6 +1,6 @@
 # Wan 2.2 Trainer — Secure (≥60GB VRAM)
 <!-- created: 2026-12-05T21:55:00-08:00 -->
-<!-- updated: 2026-12-05T22:54:00-08:00 -->
+<!-- updated: 2026-12-05T23:23:00-08:00 -->
 
 Public Runpod template for **Wan 2.2 I2V A14B** LoRA training with **musubi-tuner**.
 
@@ -16,6 +16,28 @@ Template id: `oebsqy9sjw` · Image CU12 (`cuda12.4.1`) · host CUDA **12.4–13.
 | Optional global at **`/mnt`** for LoRAs/datasets keep | Expect Community + global (Community cannot mount global) |
 | Wait for boot: Jupyter **:8888** + TensorBoard **:6006** | Panic if Connect shows Initializing before boot finishes deps |
 | After musubi deps, torch is re-pinned **2.4.1 + torchvision 0.19.1** | Leave torch 2.15 + old torchvision (breaks `torchvision::nms`) |
+| Start train via `start_train.sh` (compile **off**) | Run raw python without `TORCH_COMPILE_DISABLE` — inductor thrash on cache |
+
+## Torch compile OFF (required for cache speed)
+<!-- 2026-12-05T23:23:00-08:00 -->
+
+`start_train.sh` exports:
+
+- `TORCH_COMPILE_DISABLE=1`
+- `TORCHDYNAMO_DISABLE=1`
+- `TORCHINDUCTOR_COMPILE_THREADS=1`
+- `OMP_NUM_THREADS=8` / `MKL_NUM_THREADS=8`
+
+**Measured on Secure A100-SXM (qcwtfs68xipxis, 2026-12-05):**
+
+| Mode | `wan_cache_latents` rate | Workers | Notes |
+|---|---|---|---|
+| Default (compile on) | **~40 s/it** | **34** inductor | CPU thrash; GPU underused |
+| Compile disabled | **~1.8–3 s/it** short clips | **0** | ~10–20× faster; longer clips naturally ~15–19 s/it |
+
+Do **not** re-enable torch.compile for latent/text cache on this template unless you re-measure. Keep these env vars in any alternate launch path.
+
+Dual high+low job playbook (no repeats on high): see [`JOB_SETUP.md`](JOB_SETUP.md). <!-- 2026-12-05T23:24:00-08:00 -->
 
 ## Deploy checklist
 <!-- 2026-12-05T22:51:00-08:00 -->
@@ -56,7 +78,8 @@ bash /workspace/musubi-train/start_train.sh high   # or: low
 ```
 
 That creates tmux session `train-high` / `train-low` and tees to  
-`/workspace/outputs/train_high.log` or `train_low.log`.
+`/workspace/outputs/train_high.log` or `train_low.log`.  
+Also forces torch.compile **off** (see table above) — required; do not strip those exports.
 
 Attach: `tmux attach -t train-high`  
 Detach: `Ctrl-b` then `d`.
@@ -101,5 +124,6 @@ Outputs / checkpoints: `/workspace/outputs/` (resume under `outputs/resume_check
 | `torchvision::nms does not exist` | Re-pin: `pip3 install --force-reinstall torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu124` then delete `/workspace/.musubi_deps_ok` only if you need a full deps redo |
 | Jupyter/TB stuck **Initializing** | Boot still installing, or old image without TB/Jupyter start — pull latest boot from this repo |
 | `/tmp/trainrepo already exists` | Entrypoint now `rm -rf /tmp/trainrepo` before clone |
+| Cache stuck ~40 s/it + dozens of inductor workers | Kill train; restart with `start_train.sh` (compile off). Expect ~2–3 s/it on short media |
 
 Source: https://github.com/puppal1/rundrop-musubi-wan22-i2v  

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # created: 2026-12-05T22:54:00-08:00
-# updated: 2026-12-05T23:17:00-08:00
+# updated: 2026-12-05T23:23:00-08:00
 # Start Wan 2.2 train in tmux; log file is tailed into container stdout by boot.
+# Compile OFF: measured ~40s/it + 34 inductor workers → ~1.8–3s/it + 0 workers (A100-SXM 2026-12-05).
 set -euo pipefail
 
 WORK="${WORK_ROOT:-/workspace}"
@@ -19,7 +20,7 @@ if [[ ! -f train_wan22_i2v_runpod.py ]]; then
   exit 1
 fi
 
-# updated: 2026-12-05T23:17:00-08:00 — kill torch inductor worker thrash (was ~40s/it on cache)
+# updated: 2026-12-05T23:23:00-08:00 — keep compile off; ~10–20× faster wan_cache_latents vs inductor thrash
 export TORCH_COMPILE_DISABLE=1
 export TORCHDYNAMO_DISABLE=1
 export TORCHINDUCTOR_COMPILE_THREADS=1
