@@ -19,7 +19,8 @@ import sys
 
 # --- paths (global vol) ---
 # updated: 2026-12-05T21:55:00-08:00
-WORK = os.environ.get("WORK_ROOT", "/mnt/workspace")
+# updated: 2026-12-05T22:01:00-08:00 — community default /workspace
+WORK = os.environ.get("WORK_ROOT", "/workspace")
 MUSUBI_DIR = f"{WORK}/musubi-tuner"
 OUTPUT_DIR = f"{WORK}/outputs"
 RESUME_DIR = f"{WORK}/outputs/resume_checkpoints"
