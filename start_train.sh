@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# created: 2026-12-05T22:54:00-08:00
+# updated: 2026-12-05T22:54:00-08:00
+# Start Wan 2.2 train in tmux; log file is tailed into container stdout by boot.
+set -euo pipefail
+
+WORK="${WORK_ROOT:-/workspace}"
+TRAIN_DIR="$WORK/musubi-train"
+EXPERT="${1:-${TRAIN_EXPERT:-high}}"
+SESSION="train-${EXPERT}"
+LOG="$WORK/outputs/train_${EXPERT}.log"
+
+mkdir -p "$WORK/outputs"
+cd "$TRAIN_DIR"
+cp -n dataset-config.toml.example dataset-config.toml 2>/dev/null || true
+
+if [[ ! -f train_wan22_i2v_runpod.py ]]; then
+  echo "ERROR: missing $TRAIN_DIR/train_wan22_i2v_runpod.py — wait for boot"
+  exit 1
+fi
+
+tmux kill-session -t "$SESSION" 2>/dev/null || true
+: > "$LOG"
+tmux new-session -d -s "$SESSION" "cd $TRAIN_DIR && python -u train_wan22_i2v_runpod.py --expert $EXPERT 2>&1 | tee -a $LOG"
+echo "[start_train] session=$SESSION expert=$EXPERT log=$LOG"
+echo "[start_train] attach: tmux attach -t $SESSION"
+echo "[start_train] tail:   tail -f $LOG"
+echo "[start_train] (boot forwards this log into Runpod Container Logs)"
+tmux ls

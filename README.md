@@ -1,6 +1,6 @@
 # Wan 2.2 Trainer — Secure (≥60GB VRAM)
 <!-- created: 2026-12-05T21:55:00-08:00 -->
-<!-- updated: 2026-12-05T22:51:00-08:00 -->
+<!-- updated: 2026-12-05T22:54:00-08:00 -->
 
 Public Runpod template for **Wan 2.2 I2V A14B** LoRA training with **musubi-tuner**.
 
@@ -36,7 +36,7 @@ Template id: `oebsqy9sjw` · Image CU12 (`cuda12.4.1`) · host CUDA **12.4–13.
 | **22** | SSH | `ssh <podId>-…@ssh.runpod.io` |
 
 ## Start training
-<!-- 2026-12-05T22:51:00-08:00 -->
+<!-- 2026-12-05T22:54:00-08:00 -->
 
 ### 1. Dataset
 
@@ -49,28 +49,31 @@ Put media under:
 
 Optional keep-copy on volume: `/mnt/datasets/rekha/` (same layout).
 
-### 2. Config + train (tmux)
+### 2. Start train (use the helper)
 
 ```bash
-tmux new -s train
-cd /workspace/musubi-train
-cp -n dataset-config.toml.example dataset-config.toml
-# edit paths if needed — defaults already point at /workspace/datasets/rekha/...
-
-python -u train_wan22_i2v_runpod.py --expert high   # or: --expert low
+bash /workspace/musubi-train/start_train.sh high   # or: low
 ```
 
-Detach: `Ctrl-b` then `d`. Reattach: `tmux attach -t train`.
+That creates tmux session `train-high` / `train-low` and tees to  
+`/workspace/outputs/train_high.log` or `train_low.log`.
 
-### 3. Logs
+Attach: `tmux attach -t train-high`  
+Detach: `Ctrl-b` then `d`.
 
-```bash
-tail -f /workspace/outputs/train_low.log    # if you tee'd low
-# or stay attached to tmux
-# TensorBoard: open :6006 once scalars land under /workspace/outputs
-```
+### 3. Where logs appear
+<!-- 2026-12-05T22:54:00-08:00 -->
 
-Outputs / checkpoints: `/workspace/outputs/` (and resume under `outputs/resume_checkpoints/` when used).
+| Place | What you see |
+|---|---|
+| **Runpod → Logs → Container** | Boot lines **plus** `[train] …` lines (boot tails the job log into stdout) |
+| **File** | `/workspace/outputs/train_<expert>.log` |
+| **tmux** | Live interactive session |
+| **TensorBoard :6006** | Scalars under `/workspace/outputs` once training writes them |
+
+Container Logs alone used to stop at `[boot] ready` because train ran only inside detached tmux — fixed by the log-forwarder in `boot.sh` + `start_train.sh`.
+
+Outputs / checkpoints: `/workspace/outputs/` (resume under `outputs/resume_checkpoints/` when used).
 
 ### 4. What the script does
 <!-- 2026-12-05T22:51:00-08:00 -->
@@ -86,7 +89,8 @@ Outputs / checkpoints: `/workspace/outputs/` (and resume under `outputs/resume_c
 2. Clone this repo + musubi-tuner into `/workspace`  
 3. Install deps; **force torch==2.4.1 / torchvision==0.19.1 / torchaudio==2.4.1 (cu124)**  
 4. Start Jupyter **:8888** + TensorBoard **:6006**  
-5. `sleep infinity` (SSH stays up; you start train manually)
+5. Start log-forwarder (`tail -F` train_*.log → Container Logs as `[train] …`)  
+6. `sleep infinity` (SSH stays up; you start train with `start_train.sh`)
 
 ## Troubleshooting
 <!-- 2026-12-05T22:51:00-08:00 -->

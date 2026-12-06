@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # created: 2026-12-05T21:55:00-08:00
-# updated: 2026-12-05T22:51:00-08:00
-# Wan 2.2 Trainer boot — Secure, /workspace; Jupyter :8888 + TensorBoard :6006; no auto-train.
+# updated: 2026-12-05T22:54:00-08:00
+# Wan 2.2 Trainer boot — Secure, /workspace; Jupyter :8888 + TB :6006; job logs → container stdout.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -120,9 +120,28 @@ else
   echo "[boot] deps marker present — skip"
 fi
 
+# Make start helper executable when present
+# updated: 2026-12-05T22:54:00-08:00
+chmod +x "$TRAIN_DIR/start_train.sh" 2>/dev/null || true
+
 echo "[boot] ready. TRAIN_EXPERT=${TRAIN_EXPERT:-unset}"
 echo "[boot] README: https://github.com/puppal1/rundrop-musubi-wan22-i2v#readme"
-echo "[boot] train: tmux new -s train → cd $TRAIN_DIR && python train_wan22_i2v_runpod.py --expert \${TRAIN_EXPERT:-high}"
+echo "[boot] train: bash $TRAIN_DIR/start_train.sh high   # or: low"
+echo "[boot] job logs: $WORK/outputs/train_*.log (also forwarded to Container Logs)"
+
+# --- Forward job logs into container stdout (Runpod Logs → Container) ---
+# updated: 2026-12-05T22:54:00-08:00
+# tmux/train does not write to PID1; without this, dashboard only shows boot.
+mkdir -p "$WORK/outputs"
+touch "$WORK/outputs/train_high.log" "$WORK/outputs/train_low.log"
+(
+  # -F follows through rotate/recreate; prefix keeps streams readable in UI
+  tail -n0 -F "$WORK/outputs/train_high.log" "$WORK/outputs/train_low.log" 2>/dev/null \
+    | while IFS= read -r line; do
+        printf '%s\n' "[train] $line"
+      done
+) &
+echo "[boot] log-forwarder pid=$! → Container Logs"
 
 # --- Jupyter :8888 (entrypoint overrides Runpod startJupyter) ---
 # updated: 2026-12-05T22:36:00-08:00
