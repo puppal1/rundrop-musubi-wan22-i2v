@@ -1,11 +1,12 @@
 # Hub publish — wamuStudio
 <!-- created: 2026-12-06T09:30:00-08:00 -->
-<!-- updated: 2026-12-06T09:30:00-08:00 -->
+<!-- updated: 2026-12-06T09:50:00-08:00 — screenshots -->
 
 Goal: list **wamuStudio** (this repo) on https://console.runpod.io/hub for the **next training run** test.
 
 ## Already in repo
 <!-- created: 2026-12-06T09:30:00-08:00 -->
+<!-- updated: 2026-12-06T09:50:00-08:00 -->
 
 | Path | Role |
 |---|---|
@@ -13,7 +14,9 @@ Goal: list **wamuStudio** (this repo) on https://console.runpod.io/hub for the *
 | `.runpod/hub.json` | Listing metadata; `endpointType: LB` so Pod deploy is offered |
 | `.runpod/tests.json` | `wamustudio_ping` |
 | `.runpod/Dockerfile` | Slim image for Hub build/test |
-| `.runpod/README.md` | Hub-facing blurb |
+| `.runpod/README.md` | Hub-facing blurb + 4-tab screenshots |
+| `.runpod/screenshots/` | Monitor / Config / Dataset / Queue PNGs |
+| `docs/index.html` | Theme gallery mock (GH Pages) with tab switcher |
 
 Existing Pod template (unchanged): `oebsqy9sjw` — still the production train path.
 

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- created: 2026-12-06T02:09:00-08:00 -->
-<!-- updated: 2026-12-06T02:09:00-08:00 -->
+<!-- updated: 2026-12-06T09:50:00-08:00 — 4-tab mocks (Monitor/Config/Dataset/Queue) for Hub screenshots -->
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -52,19 +52,12 @@
       --border: #d5dbe3; --header: #e8edf3; --log: #eef1f5; --act-fg: #ffffff;
     }
     [data-theme="violet-ink"] {
-      /* intentional: deep ink + single violet accent — not purple-on-white gradient slop */
       --bg: #0e0f14; --panel: #171925; --text: #eceef6; --muted: #9aa0b8;
       --accent: #a78bfa; --ok: #34d399; --warn: #fbbf24; --bad: #f87171;
       --border: #2a2d3d; --header: #12131c; --log: #090a10; --act-fg: #12081f;
     }
 
-    /* ===== mock product shell ===== */
-    #stage {
-      min-height: 100vh;
-      background: var(--bg);
-      color: var(--text);
-      transition: background 0.2s, color 0.2s;
-    }
+    #stage { background: var(--bg); color: var(--text); min-height: 100vh; }
     header.prod {
       display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
       padding: 0.85rem 1.25rem; border-bottom: 1px solid var(--border);
@@ -92,8 +85,9 @@
       background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
       padding: 1rem; margin-bottom: 1rem;
     }
+    .panel.hidden { display: none; }
     .panel h2 { margin: 0 0 0.75rem; font-size: 1rem; }
-    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+    .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
     button.act {
       background: var(--accent); color: var(--act-fg); border: 0; border-radius: 4px;
       padding: 0.45rem 0.85rem; font-weight: 600; cursor: pointer;
@@ -102,7 +96,7 @@
     button.act.danger { background: var(--bad); color: #1a0505; }
     pre.log {
       background: var(--log); border: 1px solid var(--border); border-radius: 6px;
-      padding: 0.75rem; max-height: 180px; overflow: auto; font-size: 0.72rem;
+      padding: 0.75rem; max-height: 220px; overflow: auto; font-size: 0.72rem;
       white-space: pre-wrap; color: var(--text);
     }
     .milestones { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.5rem 0; }
@@ -126,18 +120,26 @@
     }
     label { display: block; font-size: 0.8rem; margin: 0.55rem 0 0.2rem; }
     label .desc { display: block; color: var(--muted); font-size: 0.75rem; margin-top: 0.15rem; }
-    input, select {
-      width: 100%; max-width: 420px; background: var(--bg); color: var(--text);
+    input, select, textarea {
+      width: 100%; max-width: 640px; background: var(--bg); color: var(--text);
       border: 1px solid var(--border); border-radius: 4px; padding: 0.45rem 0.5rem;
+      font-family: ui-monospace, Consolas, monospace; font-size: 0.8rem;
     }
-    .screens { display: grid; gap: 1rem; }
-    @media (min-width: 960px) {
-      .screens { grid-template-columns: 1.2fr 0.8fr; }
-    }
+    textarea { min-height: 180px; }
     .theme-note {
       color: var(--muted); font-size: 0.8rem; margin: 0 0 1rem;
       max-width: 1100px; padding: 0 1.25rem;
     }
+    .queue-item {
+      border: 1px solid var(--border); border-radius: 6px; padding: 0.65rem 0.75rem;
+      margin-top: 0.5rem; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+    }
+    .queue-item .meta { color: var(--muted); font-size: 0.75rem; }
+    .pill {
+      font-size: 0.7rem; padding: 0.15rem 0.45rem; border-radius: 999px;
+      border: 1px solid var(--ok); color: var(--ok);
+    }
+    .pill.wait { border-color: var(--warn); color: var(--warn); }
   </style>
 </head>
 <body class="gallery">
@@ -173,11 +175,11 @@
         <h1>wamuStudio</h1>
         <div class="tag">Wan 2.2 musubi · Connect :8675 · compile-off forced</div>
       </div>
-      <nav class="prod">
-        <button type="button" class="active">Monitor</button>
-        <button type="button">Config</button>
-        <button type="button">Dataset</button>
-        <button type="button">Queue</button>
+      <nav class="prod" id="tab-nav">
+        <button type="button" data-tab="monitor" class="active">Monitor</button>
+        <button type="button" data-tab="config">Config</button>
+        <button type="button" data-tab="dataset">Dataset</button>
+        <button type="button" data-tab="queue">Queue</button>
       </nav>
     </header>
     <main class="prod">
@@ -192,61 +194,126 @@
         <div class="chip"><b>Rate</b>2.1s (live)</div>
       </div>
 
-      <div class="screens">
-        <section class="panel">
-          <h2>Monitor</h2>
-          <div class="row">
-            <button class="act">Refresh</button>
-            <button class="act secondary">low</button>
-            <button class="act danger">Stop</button>
-          </div>
-          <p style="color:var(--muted);font-size:0.85rem;margin:0.6rem 0 0">Phase: training · epoch 3 · 2.1s/it</p>
-          <div class="milestones">
-            <span class="hit">train_start</span>
-            <span class="hit">epoch 1</span>
-            <span class="hit">save@5</span>
-            <span>epoch 5</span>
-          </div>
-          <div class="chart" aria-hidden="true">
-            <svg viewBox="0 0 400 120" preserveAspectRatio="none">
-              <polyline fill="none" stroke="var(--accent)" stroke-width="2"
-                points="0,90 40,70 80,75 120,55 160,60 200,40 240,48 280,30 320,35 360,22 400,28" />
-            </svg>
-          </div>
-          <h3 style="font-size:0.9rem;margin:0.5rem 0">Log tail</h3>
-          <pre class="log">INFO: encoding dataset [1] 22it [01:02, 2.82s/it]
+      <section class="panel" id="tab-monitor" data-panel="monitor">
+        <h2>Monitor</h2>
+        <div class="row">
+          <button class="act">Refresh</button>
+          <button class="act secondary">low</button>
+          <button class="act danger">Stop</button>
+        </div>
+        <p style="color:var(--muted);font-size:0.85rem;margin:0.6rem 0 0">Phase: training · epoch 3 · 2.1s/it</p>
+        <div class="milestones">
+          <span class="hit">train_start</span>
+          <span class="hit">epoch 1</span>
+          <span class="hit">save@5</span>
+          <span>epoch 5</span>
+        </div>
+        <div class="chart" aria-hidden="true">
+          <svg viewBox="0 0 400 120" preserveAspectRatio="none">
+            <polyline fill="none" stroke="var(--accent)" stroke-width="2"
+              points="0,90 40,70 80,75 120,55 160,60 200,40 240,48 280,30 320,35 360,22 400,28" />
+          </svg>
+        </div>
+        <h3 style="font-size:0.9rem;margin:0.5rem 0">Log tail</h3>
+        <pre class="log">INFO: encoding dataset [1] 22it [01:02, 2.82s/it]
 INFO: wan_train_network epoch 3 step 140 loss=0.0842
 [train] compile workers=0 TORCH_COMPILE_DISABLE=1</pre>
-          <h3 style="font-size:0.9rem;margin:0.75rem 0 0.4rem">Samples</h3>
-          <div class="thumbs"><span></span><span></span><span></span><span></span></div>
-        </section>
+        <h3 style="font-size:0.9rem;margin:0.75rem 0 0.4rem">Samples</h3>
+        <div class="thumbs"><span></span><span></span><span></span><span></span></div>
+      </section>
 
-        <section class="panel">
-          <h2>Config (sample)</h2>
-          <label>Expert
-            <span class="desc">Wan 2.2 dual-expert noise band. High = late timesteps; low = early.</span>
-          </label>
-          <select><option>low</option><option>high</option></select>
-          <label>Learning rate
-            <span class="desc">AdamW8bit LR. High 1e-4; low 8e-5.</span>
-          </label>
-          <input value="8e-5" readonly />
-          <label>Cache mode
-            <span class="desc">auto uses --skip_existing; force_redo clears then caches.</span>
-          </label>
-          <select><option>auto</option><option>force_redo</option></select>
-          <div class="row">
-            <button class="act">Save</button>
-            <button class="act secondary">YAML / advanced</button>
-            <button class="act">Enqueue dual</button>
+      <section class="panel hidden" id="tab-config" data-panel="config">
+        <h2>Config</h2>
+        <label>Expert
+          <span class="desc">Wan 2.2 dual-expert noise band. High = late timesteps; low = early.</span>
+        </label>
+        <select><option>low</option><option>high</option></select>
+        <label>Learning rate
+          <span class="desc">AdamW8bit LR. High 1e-4; low 8e-5.</span>
+        </label>
+        <input value="8e-5" readonly />
+        <label>Max epochs
+          <span class="desc">Per-expert run length. Dual queue reuses this for each expert.</span>
+        </label>
+        <input value="15" readonly />
+        <label>Cache mode
+          <span class="desc">auto uses --skip_existing; force_redo clears then caches.</span>
+        </label>
+        <select><option>auto</option><option>force_redo</option></select>
+        <div class="row">
+          <button class="act">Save</button>
+          <button class="act secondary">YAML / advanced</button>
+        </div>
+      </section>
+
+      <section class="panel hidden" id="tab-dataset" data-panel="dataset">
+        <h2>Dataset</h2>
+        <label>dataset-config.toml
+          <span class="desc">Full multi-bucket musubi config. Save writes /workspace/musubi-train/dataset-config.toml.</span>
+        </label>
+        <textarea readonly>[[datasets]]
+resolution = [960, 544]
+batch_size = 1
+enable_bucket = true
+image_directory = "/workspace/datasets/rekha/images"
+video_directory = "/workspace/datasets/rekha/videos"
+caption_extension = ".txt"</textarea>
+        <div class="row">
+          <button class="act">Save TOML</button>
+          <button class="act secondary danger">Clear latent caches</button>
+          <button class="act secondary danger">Clear text caches</button>
+        </div>
+        <h3 style="font-size:0.9rem;margin:1rem 0 0.4rem">Upload</h3>
+        <div class="row">
+          <select style="width:auto;min-width:8rem"><option>images</option><option>videos</option></select>
+          <button class="act">Upload</button>
+        </div>
+        <h3 style="font-size:0.9rem;margin:1rem 0 0.4rem">Cache status</h3>
+        <pre class="log">images: 48  videos: 12
+latent cache: /workspace/datasets/rekha/.cache_latents  (ok)
+text cache:   /workspace/datasets/rekha/.cache_text     (ok)
+skip_existing: on</pre>
+      </section>
+
+      <section class="panel hidden" id="tab-queue" data-panel="queue">
+        <h2>Queue / dual job</h2>
+        <div class="row">
+          <button class="act">Enqueue low</button>
+          <button class="act">Enqueue high</button>
+          <button class="act">Enqueue dual (low→high)</button>
+          <button class="act secondary">Start expert</button>
+          <button class="act danger">Stop expert</button>
+          <select style="width:auto;min-width:6rem"><option>low</option><option>high</option></select>
+        </div>
+        <div class="queue-item">
+          <div>
+            <strong>dual · low → high</strong>
+            <div class="meta">job_id: 2026-12-05_2223_wan22-secure-dual · order locked</div>
           </div>
-        </section>
-      </div>
+          <span class="pill">running · low</span>
+        </div>
+        <div class="queue-item">
+          <div>
+            <strong>high</strong>
+            <div class="meta">waits for low e15 / done · no repeat on high</div>
+          </div>
+          <span class="pill wait">queued</span>
+        </div>
+        <h3 style="font-size:0.9rem;margin:1rem 0 0.4rem">queue.json</h3>
+        <pre class="log">{
+  "items": [
+    {"expert": "low", "status": "running", "epochs": 15},
+    {"expert": "high", "status": "queued", "epochs": 15}
+  ],
+  "dual": true,
+  "dual_order": ["low", "high"]
+}</pre>
+      </section>
     </main>
   </div>
 
   <script>
-    // updated: 2026-12-06T02:09:00-08:00
+    // updated: 2026-12-06T09:50:00-08:00
     const notes = {
       slate: "Slate Blue — current default (cool night + sky accent). Closest to the live :8675 UI.",
       teal: "Graphite Teal — denser green-black; accent reads as status/OK. Good for long train watches.",
@@ -266,10 +333,23 @@ INFO: wan_train_network epoch 3 step 140 loss=0.0842
         history.replaceState(null, "", "#" + t);
       });
     });
+    function showTab(name) {
+      document.querySelectorAll("[data-panel]").forEach(p => {
+        p.classList.toggle("hidden", p.getAttribute("data-panel") !== name);
+      });
+      document.querySelectorAll("#tab-nav button").forEach(b => {
+        b.classList.toggle("active", b.dataset.tab === name);
+      });
+    }
+    document.querySelectorAll("#tab-nav button").forEach(btn => {
+      btn.addEventListener("click", () => showTab(btn.dataset.tab));
+    });
     const hash = location.hash.replace("#", "");
     if (hash && notes[hash]) {
       document.querySelector(`.gallery-bar button[data-theme="${hash}"]`)?.click();
     }
+    const q = new URLSearchParams(location.search).get("tab");
+    if (q) showTab(q);
   </script>
 </body>
 </html>
