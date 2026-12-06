@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # created: 2026-12-05T21:55:00-08:00
-# updated: 2026-12-05T22:19:00-08:00
-# Wan 2.2 Trainer boot — Secure pod, container /workspace (volume optional); no auto-train.
+# updated: 2026-12-05T22:51:00-08:00
+# Wan 2.2 Trainer boot — Secure, /workspace; Jupyter :8888 + TensorBoard :6006; no auto-train.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -16,7 +16,7 @@ GIT_EMAIL="${GIT_EMAIL:-wan22-trainer@users.noreply.github.com}"
 
 echo "[boot $(date -Is)] work=$WORK"
 
-# Optional gate only if explicitly enabled (default off — /mnt is LoRAs keep-set, not train root)
+# Optional gate only if explicitly enabled (default off)
 # updated: 2026-12-05T22:19:00-08:00
 REQUIRE_GLOBAL_MNT="${REQUIRE_GLOBAL_MNT:-0}"
 if [[ "$REQUIRE_GLOBAL_MNT" == "1" ]]; then
@@ -71,7 +71,7 @@ export HF_HOME="$WORK/hf-cache"
 export HF_HUB_CACHE="$WORK/hf-cache"
 export HF_HUB_ENABLE_HF_TRANSFER=1
 
-# --- clone helpers (global volumes reject chmod/locks — prefer container disk) ---
+# --- clone helpers (global volumes reject chmod/locks — keep git on container disk) ---
 # updated: 2026-12-05T22:31:00-08:00
 clone_or_sync() {
   local repo="$1" dest="$2"
@@ -86,7 +86,6 @@ clone_or_sync() {
     tmp="$(mktemp -d /tmp/clone.XXXXXX)"
     git clone --depth 1 "$repo" "$tmp/repo"
     mkdir -p "$dest"
-    # strip .git so chmod/lock is not required on destination
     rm -rf "$tmp/repo/.git"
     cp -a "$tmp/repo/." "$dest/"
     rm -rf "$tmp"
@@ -102,19 +101,18 @@ clone_or_sync "$TRAIN_REPO" "$TRAIN_DIR"
 clone_or_sync "$MUSUBI_REPO" "$MUSUBI_DIR"
 
 # --- python deps (once) ---
-# updated: 2026-12-05T21:55:00-08:00
+# updated: 2026-12-05T22:51:00-08:00
 MARKER="$WORK/.musubi_deps_ok"
 if [[ ! -f "$MARKER" ]]; then
   pip3 install -q --upgrade pip
-  pip3 install -q "transformers>=4.46.0" huggingface_hub hf_transfer pydantic==1.10.13 albumentations==1.4.3 accelerate
+  pip3 install -q "transformers>=4.46.0" huggingface_hub hf_transfer pydantic==1.10.13 albumentations==1.4.3 accelerate tensorboard
   (
     cd "$MUSUBI_DIR"
     pip3 install -q -r requirements.txt 2>/dev/null || pip3 install -q -e .
   )
-  # updated: 2026-12-05T22:46:00-08:00 — musubi can bump torch; re-pin torchvision match
-  # Keep image CUDA 12.4 pair unless TORCH_PIN unset
+  # musubi can bump torch to incompatible pair — re-pin image CUDA 12.4 match
   if [[ "${TORCH_PIN:-1}" == "1" ]]; then
-    pip3 install -q --force-reinstall torch==2.4.1 torchvision==0.19.1 --index-url https://download.pytorch.org/whl/cu124
+    pip3 install -q --force-reinstall torch==2.4.1 torchvision==0.19.1 torchaudio==2.4.1 --index-url https://download.pytorch.org/whl/cu124
   fi
   touch "$MARKER"
   echo "[boot] deps installed"
@@ -123,21 +121,31 @@ else
 fi
 
 echo "[boot] ready. TRAIN_EXPERT=${TRAIN_EXPERT:-unset}"
-echo "[boot] start: tmux new -s train → cd $TRAIN_DIR && python train_wan22_i2v_runpod.py --expert \${TRAIN_EXPERT:-high}"
+echo "[boot] README: https://github.com/puppal1/rundrop-musubi-wan22-i2v#readme"
+echo "[boot] train: tmux new -s train → cd $TRAIN_DIR && python train_wan22_i2v_runpod.py --expert \${TRAIN_EXPERT:-high}"
 
-# --- Jupyter (template startJupyter is overridden by our entrypoint) ---
+# --- Jupyter :8888 (entrypoint overrides Runpod startJupyter) ---
 # updated: 2026-12-05T22:36:00-08:00
 if command -v jupyter >/dev/null 2>&1 || command -v jupyter-lab >/dev/null 2>&1; then
   JCMD="$(command -v jupyter-lab 2>/dev/null || echo jupyter)"
-  # Runpod injects JUPYTER_PASSWORD when startJupyter=true
   nohup "$JCMD" lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root \
     --ServerApp.token="${JUPYTER_PASSWORD:-}" \
     --ServerApp.password="" \
     --ServerApp.root_dir="${WORK:-/workspace}" \
     >/tmp/jupyter.log 2>&1 &
-  echo "[boot] Jupyter Lab on :8888 (token from JUPYTER_PASSWORD) pid=$!"
+  echo "[boot] Jupyter Lab :8888 pid=$! (token=JUPYTER_PASSWORD)"
 else
-  echo "[boot] WARN: jupyter not found — SSH only"
+  echo "[boot] WARN: jupyter not found"
+fi
+
+# --- TensorBoard :6006 (entrypoint overrides Runpod HTTP probe) ---
+# updated: 2026-12-05T22:51:00-08:00
+if command -v tensorboard >/dev/null 2>&1; then
+  nohup tensorboard --logdir="${WORK}/outputs" --host 0.0.0.0 --port 6006 \
+    >/tmp/tensorboard.log 2>&1 &
+  echo "[boot] TensorBoard :6006 pid=$! logdir=${WORK}/outputs"
+else
+  echo "[boot] WARN: tensorboard not found — :6006 will stay Initializing"
 fi
 
 # Keep container alive for SSH
