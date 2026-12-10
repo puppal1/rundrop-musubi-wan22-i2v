@@ -1,0 +1,224 @@
+{
+  "_created": "2026-12-09T16:06:00-08:00",
+  "_updated": "2026-12-09T16:06:00-08:00",
+  "_family": "qwen_image_21",
+  "_note": "Provisional Ostris qwen_image_2 knobs — NOT a locked recipe. See OSTRIS_QWEN_IMAGE_21_A100.md",
+  "groups": [
+    {
+      "id": "job",
+      "title": "Job (Qwen-Image 2.1)",
+      "fields": [
+        {
+          "key": "family",
+          "label": "Family",
+          "type": "select",
+          "options": ["qwen_image_21"],
+          "default": "qwen_image_21",
+          "locked": true,
+          "description": "Qwen-Image 2.1 T2I char LoRA via Ostris ai-toolkit. Not Edit 2511."
+        },
+        {
+          "key": "output_name",
+          "label": "Output name",
+          "type": "string",
+          "default": "rekha-qwen21",
+          "description": "LoRA filename prefix under /workspace/outputs."
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "string",
+          "default": "1996",
+          "description": "Training RNG seed."
+        },
+        {
+          "key": "trigger",
+          "label": "Trigger token",
+          "type": "string",
+          "default": "rekha_1996",
+          "description": "Caption lead / activation word. Normalize dataset captions to match."
+        }
+      ]
+    },
+    {
+      "id": "model",
+      "title": "Base model",
+      "fields": [
+        {
+          "key": "name_or_path",
+          "label": "Model path / HF id",
+          "type": "string",
+          "default": "Comfy-Org/Qwen-Image-2.1",
+          "description": "Ostris model.name_or_path. Must be Qwen-Image 2.1 — not 2512."
+        },
+        {
+          "key": "arch",
+          "label": "Arch",
+          "type": "string",
+          "default": "qwen_image_2",
+          "locked": true,
+          "description": "Ostris arch id for Image 2.1."
+        },
+        {
+          "key": "quantize",
+          "label": "Quantize DiT",
+          "type": "bool",
+          "default": true,
+          "description": "quantize + qtype on DiT."
+        },
+        {
+          "key": "qtype",
+          "label": "DiT quant type",
+          "type": "string",
+          "default": "convrot8",
+          "description": "Scratch default from Ostris notes."
+        },
+        {
+          "key": "quantize_te",
+          "label": "Quantize TE",
+          "type": "bool",
+          "default": true,
+          "description": "Text-encoder quant."
+        },
+        {
+          "key": "qtype_te",
+          "label": "TE quant type",
+          "type": "string",
+          "default": "convrot8",
+          "description": "Scratch default."
+        },
+        {
+          "key": "low_vram",
+          "label": "Low VRAM",
+          "type": "bool",
+          "default": false,
+          "description": "false on A100 80GB; true on tighter cards."
+        }
+      ]
+    },
+    {
+      "id": "lora",
+      "title": "LoRA / network",
+      "fields": [
+        {
+          "key": "network_dim",
+          "label": "Network dim (rank)",
+          "type": "string",
+          "default": "16",
+          "description": "Unproven — A/B 16 vs 32 on full set. Was 32 on failed thin Pooja."
+        },
+        {
+          "key": "network_alpha",
+          "label": "Network alpha",
+          "type": "string",
+          "default": "16",
+          "description": "Usually match rank."
+        },
+        {
+          "key": "learning_rate",
+          "label": "Learning rate",
+          "type": "string",
+          "default": "1e-4",
+          "description": "Ostris example 1e-4 — unproven for Rekha."
+        },
+        {
+          "key": "max_steps",
+          "label": "Max steps",
+          "type": "string",
+          "default": "3000",
+          "description": "Scale to pair count (~90 → start ~2500–4000). Not epochs."
+        },
+        {
+          "key": "save_every_n_steps",
+          "label": "Save every N steps",
+          "type": "string",
+          "default": "500",
+          "description": "Checkpoint cadence."
+        },
+        {
+          "key": "sample_every_n_steps",
+          "label": "Sample every N steps",
+          "type": "string",
+          "default": "500",
+          "description": "Mid-train sample cadence."
+        }
+      ]
+    },
+    {
+      "id": "train",
+      "title": "Train / guidance",
+      "fields": [
+        {
+          "key": "timestep_type",
+          "label": "Timestep type",
+          "type": "string",
+          "default": "shift",
+          "description": "Matches Ostris docs."
+        },
+        {
+          "key": "cache_text_embeddings",
+          "label": "Cache text embeddings",
+          "type": "bool",
+          "default": true,
+          "description": "Speed; rebuild if captions change."
+        },
+        {
+          "key": "do_differential_guidance",
+          "label": "Differential guidance",
+          "type": "bool",
+          "default": false,
+          "description": "Prior A/B: off edged on@3 on thin set — keep off until bake-off."
+        },
+        {
+          "key": "differential_guidance_scale",
+          "label": "DG scale",
+          "type": "string",
+          "default": "3",
+          "description": "Only if DG on."
+        },
+        {
+          "key": "sample_cfg",
+          "label": "Sample CFG",
+          "type": "string",
+          "default": "1.0",
+          "description": "Native CFG-less family; mid-sample CFG."
+        }
+      ]
+    },
+    {
+      "id": "resume",
+      "title": "Resume",
+      "fields": [
+        {
+          "key": "resume_from",
+          "label": "Resume from checkpoint",
+          "type": "checkpoint",
+          "default": "none",
+          "description": "Continue from a .safetensors LoRA. none = fresh."
+        }
+      ]
+    },
+    {
+      "id": "runtime",
+      "title": "Runtime",
+      "fields": [
+        {
+          "key": "torch_compile_disable",
+          "label": "Torch compile disable",
+          "type": "bool",
+          "default": true,
+          "locked": true,
+          "description": "Keep compile off until measured OK for Ostris Qwen."
+        },
+        {
+          "key": "recipe_locked",
+          "label": "Recipe locked",
+          "type": "bool",
+          "default": false,
+          "locked": true,
+          "description": "Always false until OSTRIS_QWEN_SINGLES_LOCKED.md exists."
+        }
+      ]
+    }
+  ]
+}

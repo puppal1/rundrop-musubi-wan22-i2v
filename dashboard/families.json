@@ -1,0 +1,30 @@
+{
+  "_created": "2026-12-09T16:06:00-08:00",
+  "_updated": "2026-12-09T16:06:00-08:00",
+  "default": "wan22_i2v",
+  "families": [
+    {
+      "id": "wan22_i2v",
+      "label": "Wan 2.2 I2V (musubi)",
+      "schema": "config_schema_wan22.json",
+      "runner": "start_train.sh",
+      "train_dir": "musubi-train",
+      "log_key": "expert",
+      "min_vram_gb": 60,
+      "supports_dual": true,
+      "dataset_kinds": ["images", "videos"]
+    },
+    {
+      "id": "qwen_image_21",
+      "label": "Qwen-Image 2.1 (Ostris)",
+      "schema": "config_schema_qwen21.json",
+      "runner": "start_train_qwen.sh",
+      "train_dir": "ostris-qwen",
+      "log_key": "solo",
+      "min_vram_gb": 40,
+      "supports_dual": false,
+      "dataset_kinds": ["images"],
+      "recipe_status": "provisional"
+    }
+  ]
+}

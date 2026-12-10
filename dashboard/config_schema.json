@@ -1,11 +1,21 @@
 {
-  "_updated": "2026-12-06T02:03:00-08:00",
+  "_updated": "2026-12-09T16:06:00-08:00",
   "_created": "2026-12-06T02:03:00-08:00",
+  "_family": "wan22_i2v",
   "groups": [
     {
       "id": "job",
       "title": "Job",
       "fields": [
+        {
+          "key": "family",
+          "label": "Family",
+          "type": "select",
+          "options": ["wan22_i2v"],
+          "default": "wan22_i2v",
+          "locked": true,
+          "description": "Wan 2.2 I2V musubi path. Switch family in header for Qwen-Image 2.1."
+        },
         {
           "key": "expert",
           "label": "Expert",

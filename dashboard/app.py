@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # created: 2026-12-06T02:03:00-08:00
-# updated: 2026-12-06T02:19:00-08:00
-"""wamuStudio — Ostris-shaped job console for Wan 2.2 musubi on Runpod (:8675); packs expand beyond Wan."""
+# updated: 2026-12-09T16:06:00-08:00 — family switch: wan22_i2v | qwen_image_21
+"""wamuStudio — job console on Runpod (:8675). Families: Wan 2.2 musubi + Qwen-Image 2.1 Ostris."""
 from __future__ import annotations
 
 import json
@@ -22,7 +22,7 @@ from pydantic import BaseModel
 
 PRODUCT = "wamuStudio"
 PRODUCT_SLUG = "wamustudio"
-# updated: 2026-12-06T02:08:00-08:00
+# updated: 2026-12-09T16:06:00-08:00
 
 HERE = Path(__file__).resolve().parent
 WORK = Path(os.environ.get("WORK_ROOT", "/workspace"))
@@ -31,16 +31,64 @@ TRAIN_DIR = WORK / "musubi-train"
 OUTPUTS = WORK / "outputs"
 DATASETS = WORK / "datasets" / "rekha"
 START_TRAIN = TRAIN_DIR / "start_train.sh"
+START_TRAIN_QWEN = HERE.parent / "start_train_qwen.sh"  # template root
 DATASET_TOML = TRAIN_DIR / "dataset-config.toml"
 MNT_JOB = Path("/mnt/job")
 
-SCHEMA_PATH = HERE / "config_schema.json"
+SCHEMA_PATH = HERE / "config_schema.json"  # legacy fallback
+SCHEMA_WAN = HERE / "config_schema_wan22.json"
+SCHEMA_QWEN = HERE / "config_schema_qwen21.json"
+FAMILIES_PATH = HERE / "families.json"
 BENCH_PATH = HERE / "benchmarks.json"
 STATIC = HERE / "static"
 
-app = FastAPI(title=PRODUCT, version="0.1.0")
+app = FastAPI(title=PRODUCT, version="0.2.0")
 if STATIC.is_dir():
     app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
+
+
+def _families() -> dict[str, Any]:
+    # created: 2026-12-09T16:06:00-08:00
+    return _read_json(
+        FAMILIES_PATH,
+        {
+            "default": "wan22_i2v",
+            "families": [
+                {"id": "wan22_i2v", "schema": "config_schema_wan22.json", "supports_dual": True},
+                {"id": "qwen_image_21", "schema": "config_schema_qwen21.json", "supports_dual": False},
+            ],
+        },
+    )
+
+
+def _family_meta(family: str | None) -> dict[str, Any]:
+    # created: 2026-12-09T16:06:00-08:00
+    fams = _families()
+    fid = family or fams.get("default") or "wan22_i2v"
+    for f in fams.get("families") or []:
+        if f.get("id") == fid:
+            return f
+    return {"id": "wan22_i2v", "schema": "config_schema_wan22.json", "supports_dual": True}
+
+
+def _schema_path_for(family: str | None) -> Path:
+    # created: 2026-12-09T16:06:00-08:00
+    meta = _family_meta(family)
+    name = meta.get("schema") or "config_schema_wan22.json"
+    p = HERE / name
+    if p.is_file():
+        return p
+    if family == "qwen_image_21" and SCHEMA_QWEN.is_file():
+        return SCHEMA_QWEN
+    if SCHEMA_WAN.is_file():
+        return SCHEMA_WAN
+    return SCHEMA_PATH
+
+
+def _active_family(cfg: dict[str, Any] | None = None) -> str:
+    # created: 2026-12-09T16:06:00-08:00
+    cfg = cfg if cfg is not None else _read_json(JOB / "config.json", {})
+    return str(cfg.get("family") or _families().get("default") or "wan22_i2v")
 
 
 def _now() -> str:
@@ -77,15 +125,21 @@ def _write_json(path: Path, data: Any) -> None:
     tmp.replace(path)
 
 
-def _default_config() -> dict[str, Any]:
-    schema = _read_json(SCHEMA_PATH, {"groups": []})
+def _default_config(family: str | None = None) -> dict[str, Any]:
+    # updated: 2026-12-09T16:06:00-08:00 — family-aware defaults
+    fam = family or _families().get("default") or "wan22_i2v"
+    schema = _read_json(_schema_path_for(fam), {"groups": []})
     cfg: dict[str, Any] = {
         "_product": PRODUCT,
         "_updated": _now(),
-        "expert": "low",
+        "family": fam,
         "torch_compile_disable": True,
     }
-    expert = "low"
+    if fam == "wan22_i2v":
+        cfg["expert"] = "low"
+    else:
+        cfg["expert"] = "solo"
+    expert = str(cfg.get("expert") or "low")
     for g in schema.get("groups", []):
         for f in g.get("fields", []):
             key = f["key"]
@@ -93,6 +147,7 @@ def _default_config() -> dict[str, Any]:
                 cfg[key] = f["default_by_expert"].get(expert, f["default_by_expert"].get("low"))
             elif "default" in f:
                 cfg[key] = f["default"]
+    cfg["family"] = fam
     return cfg
 
 
@@ -182,14 +237,23 @@ def _tmux_sessions() -> list[str]:
     return [ln.split(":")[0] for ln in out.splitlines() if ":" in ln]
 
 
-def _compile_off_ok() -> bool:
+def _compile_off_ok(family: str | None = None) -> bool:
+    # updated: 2026-12-09T16:06:00-08:00
+    fam = family or _active_family()
+    if fam == "qwen_image_21":
+        script = START_TRAIN_QWEN if START_TRAIN_QWEN.is_file() else HERE.parent / "start_train_qwen.sh"
+        if not script.is_file():
+            return False
+        return "TORCH_COMPILE_DISABLE" in script.read_text(encoding="utf-8", errors="ignore")
     if not START_TRAIN.is_file():
         return False
     return "TORCH_COMPILE_DISABLE=1" in START_TRAIN.read_text(encoding="utf-8", errors="ignore")
 
 
 def _parse_log_tail(expert: str, n: int = 80) -> dict[str, Any]:
+    # updated: 2026-12-09T16:06:00-08:00 — accept solo for Qwen
     log = OUTPUTS / f"train_{expert}.log"
+
     text = ""
     if log.is_file():
         lines = log.read_text(encoding="utf-8", errors="ignore").splitlines()
@@ -197,14 +261,22 @@ def _parse_log_tail(expert: str, n: int = 80) -> dict[str, Any]:
     phase = "idle"
     if "Encoding dataset" in text or "wan_cache_latents" in text or "cache_latents" in text:
         phase = "caching_latents"
-    if "cache_text" in text or "text_encoder" in text.lower():
+    if "cache_text" in text or "text_encoder" in text.lower() or "cache_text_embeddings" in text:
         phase = "caching_text"
-    if "wan_train_network" in text or "Trainable" in text or "epoch" in text.lower():
+    if (
+        "wan_train_network" in text
+        or "Trainable" in text
+        or "epoch" in text.lower()
+        or "sd_trainer" in text
+        or "[qwen] launching Ostris" in text
+    ):
         phase = "training"
     if "Saving" in text or "saved" in text.lower():
         phase = "saving"
     if "Training exit code: 0" in text:
         phase = "done"
+    if "ai-toolkit not found" in text or "Training exit code: 2" in text:
+        phase = "waiting_toolkit"
     if "Traceback" in text or "ERROR" in text:
         phase = "error"
     s_it = None
@@ -462,8 +534,9 @@ class QueueEnqueue(BaseModel):
 
 
 class TrainAction(BaseModel):
-    expert: str
+    expert: str = "solo"  # updated: 2026-12-09T16:06:00-08:00 — Qwen uses solo
     dual_job_id: str | None = None
+    family: str | None = None
 
 
 class CacheAction(BaseModel):
@@ -489,18 +562,35 @@ def index(token: str | None = None) -> HTMLResponse:
 
 @app.get("/api/meta")
 def meta(_: None = Depends(_auth)) -> dict[str, Any]:
+    # updated: 2026-12-09T16:06:00-08:00
+    cfg = _read_json(JOB / "config.json", {}) if (JOB / "config.json").is_file() else {}
+    fam = _active_family(cfg)
     return {
         "product": PRODUCT,
         "slug": PRODUCT_SLUG,
         "port": 8675,
         "work": str(WORK),
-        "compile_off_ok": _compile_off_ok(),
+        "family": fam,
+        "families": _families(),
+        "compile_off_ok": _compile_off_ok(fam),
+        "qwen_runner": str(START_TRAIN_QWEN),
+        "qwen_runner_present": START_TRAIN_QWEN.is_file(),
     }
 
 
+@app.get("/api/families")
+def families(_: None = Depends(_auth)) -> Any:
+    # created: 2026-12-09T16:06:00-08:00
+    return _families()
+
+
 @app.get("/api/schema")
-def schema(_: None = Depends(_auth)) -> Any:
-    return _read_json(SCHEMA_PATH, {})
+def schema(family: str | None = None, _: None = Depends(_auth)) -> Any:
+    # updated: 2026-12-09T16:06:00-08:00
+    fam = family or _active_family()
+    data = _read_json(_schema_path_for(fam), {})
+    data["_family"] = fam
+    return data
 
 
 @app.get("/api/config")
@@ -515,6 +605,8 @@ def put_config(body: ConfigBody, _: None = Depends(_auth)) -> Any:
     cfg["torch_compile_disable"] = True
     cfg["_product"] = PRODUCT
     cfg["_updated"] = _now()
+    if not cfg.get("family"):
+        cfg["family"] = _families().get("default") or "wan22_i2v"
     _write_json(JOB / "config.json", cfg)
     # yaml mirror
     try:
@@ -579,30 +671,56 @@ def put_toml(body: TomlBody, _: None = Depends(_auth)) -> dict[str, str]:
 def status(_: None = Depends(_auth)) -> dict[str, Any]:
     _ensure_job_files()
     gpu = _gpu_info()
-    expert = (_read_json(JOB / "config.json", {}) or {}).get("expert") or "low"
+    cfg = _read_json(JOB / "config.json", {}) or {}
+    fam = _active_family(cfg)
+    expert = cfg.get("expert") or ("solo" if fam == "qwen_image_21" else "low")
     loginfo = _parse_log_tail(str(expert))
     st = {
         "product": PRODUCT,
         "ts": _now(),
+        "family": fam,
         "gpu": gpu,
         "disk_workspace": _disk(WORK),
         "disk_mnt": _disk(Path("/mnt")) if Path("/mnt").exists() else None,
         "tmux": _tmux_sessions(),
         "train_sessions": _running_train_sessions(),
         "inductor_workers": _inductor_workers(),
-        "compile_off_ok": _compile_off_ok(),
+        "compile_off_ok": _compile_off_ok(fam),
         "cache": _cache_status(),
         "dataset": _dataset_stats(),
         "log": loginfo,
         "eta": _eta_burn({"gpu": gpu}, loginfo),
         "progress": _read_json(JOB / "progress.json", {}),
+        "family_meta": _family_meta(fam),
     }
     return st
 
 
 @app.get("/api/log")
 def log(expert: str = "low", n: int = 120, _: None = Depends(_auth)) -> dict[str, Any]:
+    # updated: 2026-12-09T16:06:00-08:00
+    if expert in ("", "auto"):
+        expert = "solo" if _active_family() == "qwen_image_21" else "low"
     return _parse_log_tail(expert, n)
+
+
+@app.post("/api/family")
+def set_family(family: str = Query(...), _: None = Depends(_auth)) -> Any:
+    # created: 2026-12-09T16:06:00-08:00 — switch schema + reset defaults for family
+    ids = {f.get("id") for f in (_families().get("families") or [])}
+    if family not in ids:
+        raise HTTPException(400, f"unknown family {family}; want {sorted(ids)}")
+    cfg = _default_config(family)
+    _write_json(JOB / "config.json", cfg)
+    try:
+        import yaml  # type: ignore
+
+        (JOB / "config.override.yaml").write_text(
+            yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8"
+        )
+    except Exception:
+        (JOB / "config.override.yaml").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    return {"ok": True, "family": family, "config": cfg, "schema": _read_json(_schema_path_for(family), {})}
 
 
 @app.get("/api/loss")
@@ -634,6 +752,10 @@ def enqueue(body: QueueEnqueue, _: None = Depends(_auth)) -> Any:
     q = _read_json(JOB / "queue.json", {"items": []})
     items = q.get("items") or []
     cfg = _read_json(JOB / "config.json", _default_config())
+    fam = _active_family(cfg)
+    if body.dual and fam == "qwen_image_21":
+        # created: 2026-12-09T16:06:00-08:00
+        raise HTTPException(400, "Qwen-Image 2.1 has no high/low dual — enqueue solo only")
     if body.dual:
         dual_id = f"dual-{uuid.uuid4().hex[:8]}"
         order = body.dual_order or ["low", "high"]
@@ -650,15 +772,16 @@ def enqueue(body: QueueEnqueue, _: None = Depends(_auth)) -> Any:
             )
         q["dual_job_id"] = dual_id
     else:
-        ex = body.expert or cfg.get("expert") or "low"
+        ex = body.expert or cfg.get("expert") or ("solo" if fam == "qwen_image_21" else "low")
         items.append(
             {
                 "id": f"{ex}-{uuid.uuid4().hex[:6]}",
                 "expert": ex,
+                "family": fam,
                 "dual_job_id": None,
                 "status": "queued",
                 "created": _now(),
-                "config_snapshot": {**cfg, "expert": ex},
+                "config_snapshot": {**cfg, "expert": ex, "family": fam},
             }
         )
     q["items"] = items
@@ -670,11 +793,12 @@ def enqueue(body: QueueEnqueue, _: None = Depends(_auth)) -> Any:
 
 @app.post("/api/train/start")
 def train_start(body: TrainAction, _: None = Depends(_auth)) -> dict[str, Any]:
-    # updated: 2026-12-06T02:19:00-08:00 — single runner + VRAM gate
-    if not _compile_off_ok():
-        raise HTTPException(400, "start_train.sh missing TORCH_COMPILE_DISABLE=1 — refuse start")
-    if not START_TRAIN.is_file():
-        raise HTTPException(400, f"missing {START_TRAIN}")
+    # updated: 2026-12-09T16:06:00-08:00 — family branch Wan | Qwen
+    cfg = _read_json(JOB / "config.json", {})
+    fam = body.family or cfg.get("family") or _families().get("default") or "wan22_i2v"
+    fmeta = _family_meta(fam)
+    if not _compile_off_ok(fam):
+        raise HTTPException(400, f"runner missing TORCH_COMPILE_DISABLE for family={fam}")
     live = _running_train_sessions()
     if live:
         raise HTTPException(
@@ -683,17 +807,17 @@ def train_start(body: TrainAction, _: None = Depends(_auth)) -> dict[str, Any]:
         )
     gpu = _gpu_info()
     try:
-        min_vram = float(os.environ.get("MIN_VRAM_GB") or 60)
+        min_vram = float(os.environ.get("MIN_VRAM_GB") or fmeta.get("min_vram_gb") or 60)
     except Exception:
-        min_vram = 60.0
+        min_vram = float(fmeta.get("min_vram_gb") or 60)
     vram_gb = float(gpu.get("mem_total_mb") or 0) / 1024.0
     if vram_gb and vram_gb < min_vram:
         raise HTTPException(
             400,
-            f"refuse start: GPU VRAM ≈{vram_gb:.0f}GB < MIN_VRAM_GB={min_vram:g} (need ≥60GB class for Wan 2.2 A14B)",
+            f"refuse start: GPU VRAM ≈{vram_gb:.0f}GB < min {min_vram:g} for family={fam}",
         )
-    expert = body.expert
-    cfg = _read_json(JOB / "config.json", {})
+    expert = body.expert if fam == "wan22_i2v" else "solo"
+    cfg["family"] = fam
     cfg["expert"] = expert
     cfg["torch_compile_disable"] = True
     _write_json(JOB / "config.json", cfg)
@@ -701,45 +825,63 @@ def train_start(body: TrainAction, _: None = Depends(_auth)) -> dict[str, Any]:
     env["TORCH_COMPILE_DISABLE"] = "1"
     env["TORCHDYNAMO_DISABLE"] = "1"
     env["JOB_CONFIG"] = str(JOB / "config.json")
+    env["WORK_ROOT"] = str(WORK)
     if cfg.get("cache_num_workers"):
         env["CACHE_NUM_WORKERS"] = str(cfg["cache_num_workers"])
     if cfg.get("omp_num_threads"):
         env["OMP_NUM_THREADS"] = str(cfg["omp_num_threads"])
         env["MKL_NUM_THREADS"] = str(cfg["omp_num_threads"])
-    # honor cache clear before start
-    if cfg.get("cache_mode") == "force_redo":
+    if fam == "wan22_i2v" and cfg.get("cache_mode") == "force_redo":
         _clear_caches(latent=True, text=False)
     log_path = OUTPUTS / f"train_{expert}.log"
-    subprocess.Popen(
-        ["bash", str(START_TRAIN), expert],
-        cwd=str(TRAIN_DIR),
-        env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    if fam == "qwen_image_21":
+        runner = START_TRAIN_QWEN
+        if not runner.is_file():
+            raise HTTPException(400, f"missing {runner}")
+        cwd = str(WORK / "ostris-qwen")
+        Path(cwd).mkdir(parents=True, exist_ok=True)
+        subprocess.Popen(
+            ["bash", str(runner), expert],
+            cwd=cwd,
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    else:
+        if not START_TRAIN.is_file():
+            raise HTTPException(400, f"missing {START_TRAIN}")
+        subprocess.Popen(
+            ["bash", str(START_TRAIN), expert],
+            cwd=str(TRAIN_DIR),
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
     prog = {
         "_updated": _now(),
         "product": PRODUCT,
         "status": "running",
         "phase": "starting",
+        "family": fam,
         "expert": expert,
         "dual_job_id": body.dual_job_id,
-        "job_id": body.dual_job_id or f"single-{expert}",
+        "job_id": body.dual_job_id or f"{fam}-{expert}",
         "started_ts": time.time(),
         "log": str(log_path),
         "milestones": [{"ts": _now(), "label": "train_start", "kind": "phase"}],
+        "recipe_status": fmeta.get("recipe_status") or "ok",
     }
     _mirror_progress(prog)
-    # mark queue item
     q = _read_json(JOB / "queue.json", {"items": []})
     for it in q.get("items") or []:
         if it.get("expert") == expert and it.get("status") == "queued":
             it["status"] = "running"
             it["started"] = _now()
+            it["family"] = fam
             break
     q["_updated"] = _now()
     _write_json(JOB / "queue.json", q)
-    return {"ok": True, "expert": expert, "product": PRODUCT}
+    return {"ok": True, "expert": expert, "family": fam, "product": PRODUCT}
 
 
 @app.post("/api/train/stop")

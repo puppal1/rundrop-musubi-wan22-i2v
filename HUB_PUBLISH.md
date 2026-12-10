@@ -1,6 +1,6 @@
 # Hub publish — wamuStudio
 <!-- created: 2026-12-06T09:30:00-08:00 -->
-<!-- updated: 2026-12-06T09:50:00-08:00 — screenshots -->
+<!-- updated: 2026-12-06T10:05:00-08:00 — Hub test GPU/CUDA fix -->
 
 Goal: list **wamuStudio** (this repo) on https://console.runpod.io/hub for the **next training run** test.
 
@@ -31,7 +31,9 @@ Existing Pod template (unchanged): `oebsqy9sjw` — still the production train p
 
 ## Notes
 <!-- created: 2026-12-06T09:30:00-08:00 -->
+<!-- updated: 2026-12-06T10:05:00-08:00 -->
 
 - Hub indexes **GitHub releases**, not bare commits — bump a release to refresh the listing.
 - Smoke handler does **not** train; full train still needs Pod + dataset under `/workspace/datasets/rekha/`.
 - Optional: Hub badge in root README after the listing is approved.
+- **2026-12-06T10:05:** first Hub build **failed** — test GPU (4090) had no stock on CUDA 12.x; Hub fell back to unavailable MIG/Blackwell. Fix: `tests.json` → `NVIDIA RTX A6000` + CUDA **13.2/13.0** included. Re-release to rebuild.

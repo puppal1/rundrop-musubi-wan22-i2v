@@ -1,8 +1,10 @@
 # Wan 2.2 Trainer + wamuStudio — Secure (≥60GB VRAM)
 <!-- created: 2026-12-05T21:55:00-08:00 -->
-<!-- updated: 2026-12-06T09:50:00-08:00 — 4-tab Hub screenshots -->
+<!-- updated: 2026-12-09T16:06:00-08:00 — Qwen-Image 2.1 family switch -->
 
 Public Runpod template for **Wan 2.2 I2V A14B** LoRA training with **musubi-tuner**, plus **wamuStudio** (Ostris-shaped job console on Connect **:8675**).
+
+**Also:** Family switch to **Qwen-Image 2.1** (Ostris) — see [`WAMU_QWEN.md`](WAMU_QWEN.md). Recipe provisional. <!-- 2026-12-09T16:06:00-08:00 -->
 
 **Deploy (Pod template):** https://console.runpod.io/deploy?template=oebsqy9sjw  
 Template id: `oebsqy9sjw` · Image CU12 (`cuda12.4.1`) · host CUDA **12.4–13.4** · Secure preferred · **≥60GB** GPU (A100-80)
@@ -13,7 +15,8 @@ Template id: `oebsqy9sjw` · Image CU12 (`cuda12.4.1`) · host CUDA **12.4–13.
 <!-- created: 2026-12-06T02:04:00-08:00 -->
 <!-- updated: 2026-12-06T09:50:00-08:00 — 4-tab screenshots -->
 
-Product name for the in-pod console (not “dashboard”): **wamuStudio**.
+Product name for the in-pod console (not “dashboard”): **wamuStudio**.  
+Families: **Wan 2.2 I2V** (default) · **Qwen-Image 2.1** (header select). <!-- 2026-12-09T16:06:00-08:00 -->
 
 Theme gallery / mock: https://puppal1.github.io/rundrop-musubi-wan22-i2v/
 

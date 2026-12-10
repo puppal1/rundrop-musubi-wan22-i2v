@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- created: 2026-12-06T02:04:00-08:00 -->
-<!-- updated: 2026-12-06T02:14:00-08:00 -->
+<!-- updated: 2026-12-09T16:06:00-08:00 — family switch Wan22 | Qwen-Image 2.1 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -111,8 +111,14 @@
   <header>
     <div>
       <h1>{{PRODUCT}}</h1>
-      <div class="tag">Wan 2.2 musubi · Connect :8675 · compile-off forced</div>
+      <div class="tag" id="family-tag">Connect :8675 · compile-off forced</div>
     </div>
+    <label class="theme-pick">Family
+      <select id="family-select" title="Train family">
+        <option value="wan22_i2v">Wan 2.2 I2V</option>
+        <option value="qwen_image_21">Qwen-Image 2.1</option>
+      </select>
+    </label>
     <label class="theme-pick">Theme
       <select id="theme-select" title="Color theme">
         <option value="slate">Slate Blue</option>
@@ -136,7 +142,7 @@
       <h2>Monitor</h2>
       <div class="row">
         <button class="act" id="btn-refresh">Refresh</button>
-        <select id="log-expert"><option>low</option><option>high</option></select>
+        <select id="log-expert"><option value="low">low</option><option value="high">high</option><option value="solo">solo</option></select>
         <button class="act secondary" id="btn-copy-phase" type="button">Copy phase</button>
         <button class="act secondary" id="btn-copy-log" type="button">Copy log</button>
         <label style="display:inline-flex;align-items:center;gap:0.35rem;margin:0;font-size:0.8rem;color:var(--muted)">
@@ -190,20 +196,25 @@
 
     <section id="tab-queue" class="panel hidden">
       <h2>Queue / dual job</h2>
-      <div class="row">
+      <p class="tag" id="queue-hint">Wan: dual high/low. Qwen: solo only.</p>
+      <div class="row" id="queue-wan-actions">
         <button class="act" id="enq-low">Enqueue low</button>
         <button class="act" id="enq-high">Enqueue high</button>
         <button class="act" id="enq-dual">Enqueue dual (low→high)</button>
-        <button class="act" id="start-sel">Start expert</button>
-        <button class="act danger" id="stop-sel">Stop expert</button>
-        <select id="run-expert"><option>low</option><option>high</option></select>
+      </div>
+      <div class="row">
+        <button class="act hidden" id="enq-solo">Enqueue solo (Qwen)</button>
+        <button class="act" id="start-sel">Start</button>
+        <button class="act danger" id="stop-sel">Stop</button>
+        <select id="run-expert"><option value="low">low</option><option value="high">high</option><option value="solo">solo</option></select>
       </div>
       <pre class="log" id="queue-view"></pre>
     </section>
   </main>
   <script>
-    // updated: 2026-12-06T02:14:00-08:00 — wamuStudio UI + theme switcher
+    // updated: 2026-12-09T16:06:00-08:00 — family switch Wan22 | Qwen-Image 2.1
     const THEME_KEY = "wamuStudio.theme";
+    let currentFamily = "wan22_i2v";
     function applyTheme(name) {
       const t = name || "slate";
       document.body.setAttribute("data-theme", t);
@@ -241,6 +252,41 @@
     let schema = null;
     let config = {};
     let lossChart = null;
+
+    function applyFamilyUi(fam) {
+      // created: 2026-12-09T16:06:00-08:00
+      currentFamily = fam || "wan22_i2v";
+      const isQwen = currentFamily === "qwen_image_21";
+      document.getElementById("family-select").value = currentFamily;
+      document.getElementById("family-tag").textContent = isQwen
+        ? "Qwen-Image 2.1 Ostris · :8675 · recipe provisional"
+        : "Wan 2.2 musubi · :8675 · compile-off forced";
+      document.getElementById("queue-wan-actions").classList.toggle("hidden", isQwen);
+      document.getElementById("enq-solo").classList.toggle("hidden", !isQwen);
+      document.getElementById("queue-hint").textContent = isQwen
+        ? "Qwen-Image 2.1: images-only · solo queue · no high/low dual."
+        : "Wan: dual high/low. Qwen: switch family in header.";
+      const logEx = document.getElementById("log-expert");
+      const runEx = document.getElementById("run-expert");
+      if (isQwen) { logEx.value = "solo"; runEx.value = "solo"; }
+      else if (runEx.value === "solo") { logEx.value = "low"; runEx.value = "low"; }
+    }
+
+    async function switchFamily(fam) {
+      // created: 2026-12-09T16:06:00-08:00
+      if (!confirm("Switch family to " + fam + "? Reloads defaults for that family.")) return;
+      const res = await api("/api/family?family=" + encodeURIComponent(fam), { method: "POST" });
+      config = res.config || {};
+      schema = res.schema || await api("/api/schema?family=" + encodeURIComponent(fam));
+      applyFamilyUi(fam);
+      renderForm();
+      const y = await api("/api/config/yaml");
+      document.getElementById("cfg-yaml").value = y.yaml_text;
+      await refreshMonitor();
+    }
+    document.getElementById("family-select")?.addEventListener("change", (e) => {
+      switchFamily(e.target.value).catch(err => alert(err));
+    });
 
     document.querySelectorAll("nav button").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -363,8 +409,10 @@
       const gpu = st.gpu || {};
       const ds = st.dataset || eta.dataset || {};
       const live = (st.train_sessions || []).join(", ") || "none";
+      if (st.family) applyFamilyUi(st.family);
       const cells = [
         ["Product", "{{PRODUCT}}"],
+        ["Family", st.family || currentFamily],
         ["GPU", (gpu.name || "?").replace("NVIDIA ", "")],
         ["Util", (gpu.util_pct ?? "?") + "%"],
         ["VRAM", Math.round((gpu.mem_used_mb || 0) / 1024) + " / " + Math.round((gpu.mem_total_mb || 0) / 1024) + " GB"],
@@ -505,10 +553,18 @@
       await api("/api/queue/enqueue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dual: true, dual_order: ["low", "high"] }) });
       refreshQueue();
     };
+    document.getElementById("enq-solo").onclick = async () => {
+      await api("/api/queue/enqueue", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expert: "solo" }) });
+      refreshQueue();
+    };
     document.getElementById("start-sel").onclick = async () => {
       const expert = document.getElementById("run-expert").value;
       try {
-        await api("/api/train/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expert }) });
+        await api("/api/train/start", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ expert, family: currentFamily }),
+        });
       } catch (e) {
         alert(String(e));
       }
@@ -521,8 +577,11 @@
     };
 
     (async function init() {
-      schema = await api("/api/schema");
+      const meta = await api("/api/meta");
       config = await api("/api/config");
+      currentFamily = config.family || meta.family || "wan22_i2v";
+      applyFamilyUi(currentFamily);
+      schema = await api("/api/schema?family=" + encodeURIComponent(currentFamily));
       renderForm();
       const y = await api("/api/config/yaml");
       document.getElementById("cfg-yaml").value = y.yaml_text;

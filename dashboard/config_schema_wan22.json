@@ -1,0 +1,230 @@
+{
+  "_updated": "2026-12-09T16:06:00-08:00",
+  "_created": "2026-12-06T02:03:00-08:00",
+  "_family": "wan22_i2v",
+  "groups": [
+    {
+      "id": "job",
+      "title": "Job",
+      "fields": [
+        {
+          "key": "family",
+          "label": "Family",
+          "type": "select",
+          "options": ["wan22_i2v"],
+          "default": "wan22_i2v",
+          "locked": true,
+          "description": "Wan 2.2 I2V musubi path. Switch family in header for Qwen-Image 2.1."
+        },
+        {
+          "key": "expert",
+          "label": "Expert",
+          "type": "select",
+          "options": ["high", "low"],
+          "default": "low",
+          "description": "Wan 2.2 dual-expert noise band. High = late timesteps; low = early. Dual job enqueues both."
+        },
+        {
+          "key": "output_name",
+          "label": "Output name",
+          "type": "string",
+          "default": "rekha-wan22-i2v",
+          "description": "LoRA filename prefix under /workspace/outputs. Timestamp and expert are appended."
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "type": "string",
+          "default": "1996",
+          "description": "Training RNG seed for reproducibility across resumes on the same data order."
+        },
+        {
+          "key": "merge",
+          "label": "Merge preset",
+          "type": "select",
+          "options": ["none", "lightning"],
+          "default": "none",
+          "description": "Optional Lightning merge preset after train. none = stock DiT only."
+        }
+      ]
+    },
+    {
+      "id": "lora",
+      "title": "LoRA / network",
+      "fields": [
+        {
+          "key": "network_dim",
+          "label": "Network dim (rank)",
+          "type": "string",
+          "default_by_expert": { "high": "8", "low": "42" },
+          "description": "LoRA rank. High default 8; low default 42 (matches Modal / musubi recipe)."
+        },
+        {
+          "key": "network_alpha",
+          "label": "Network alpha",
+          "type": "string",
+          "default_by_expert": { "high": "8", "low": "42" },
+          "description": "LoRA alpha scaling. Usually match dim unless you intentionally under/over-scale."
+        },
+        {
+          "key": "learning_rate",
+          "label": "Learning rate",
+          "type": "string",
+          "default_by_expert": { "high": "1e-4", "low": "8e-5" },
+          "description": "AdamW8bit LR. High 1e-4; low 8e-5."
+        },
+        {
+          "key": "max_epochs",
+          "label": "Max epochs",
+          "type": "string",
+          "default": "20",
+          "description": "Full passes over the dataset before stop."
+        },
+        {
+          "key": "save_every_n_epochs",
+          "label": "Save every N epochs",
+          "type": "string",
+          "default": "5",
+          "description": "Checkpoint cadence. Also drawn as milestones on the loss graph."
+        }
+      ]
+    },
+    {
+      "id": "optimizer",
+      "title": "Optimizer / schedule",
+      "fields": [
+        {
+          "key": "optimizer_type",
+          "label": "Optimizer",
+          "type": "string",
+          "default": "adamw8bit",
+          "description": "VRAM-friendly 8-bit AdamW (musubi default for A14B)."
+        },
+        {
+          "key": "weight_decay",
+          "label": "Weight decay",
+          "type": "string",
+          "default": "0.01",
+          "description": "Passed as optimizer_args weight_decay."
+        },
+        {
+          "key": "lr_scheduler",
+          "label": "LR scheduler",
+          "type": "string",
+          "default": "polynomial",
+          "description": "Learning-rate schedule type."
+        },
+        {
+          "key": "lr_scheduler_power",
+          "label": "LR scheduler power",
+          "type": "string",
+          "default": "2",
+          "description": "Polynomial power for decay curve."
+        },
+        {
+          "key": "min_lr_ratio",
+          "label": "Min LR ratio",
+          "type": "string",
+          "default": "0.01",
+          "description": "Floor as a fraction of peak LR."
+        }
+      ]
+    },
+    {
+      "id": "diffusion",
+      "title": "Diffusion / timesteps",
+      "fields": [
+        {
+          "key": "discrete_flow_shift",
+          "label": "Discrete flow shift",
+          "type": "string",
+          "default": "5.0",
+          "description": "Flow-matching shift (musubi --discrete_flow_shift)."
+        },
+        {
+          "key": "timestep_sampling",
+          "label": "Timestep sampling",
+          "type": "string",
+          "default": "shift",
+          "description": "How timesteps are sampled during train."
+        },
+        {
+          "key": "fp8_base",
+          "label": "FP8 base",
+          "type": "bool",
+          "default": true,
+          "description": "Load base weights in FP8 to save VRAM."
+        },
+        {
+          "key": "fp8_scaled",
+          "label": "FP8 scaled",
+          "type": "bool",
+          "default": true,
+          "description": "Scaled FP8 path paired with fp8_base."
+        },
+        {
+          "key": "gradient_checkpointing",
+          "label": "Gradient checkpointing",
+          "type": "bool",
+          "default": true,
+          "description": "Trade compute for VRAM; keep on for A14B."
+        }
+      ]
+    },
+    {
+      "id": "resume",
+      "title": "Resume",
+      "fields": [
+        {
+          "key": "resume_from",
+          "label": "Resume from checkpoint",
+          "type": "checkpoint",
+          "default": "none",
+          "description": "Continue from a .safetensors LoRA (maps to --network_weights). none = fresh."
+        }
+      ]
+    },
+    {
+      "id": "cache",
+      "title": "Cache",
+      "fields": [
+        {
+          "key": "cache_mode",
+          "label": "Cache mode",
+          "type": "select",
+          "options": ["auto", "force_redo", "skip_train_only"],
+          "default": "auto",
+          "description": "auto uses --skip_existing; force_redo clears then caches; skip_train_only jumps straight to train."
+        }
+      ]
+    },
+    {
+      "id": "runtime",
+      "title": "Runtime (advanced)",
+      "fields": [
+        {
+          "key": "torch_compile_disable",
+          "label": "Torch compile disable",
+          "type": "bool",
+          "default": true,
+          "locked": true,
+          "description": "FORCED ON. Measured ~40s/it + 34 inductor workers vs ~1.8–3s/it with 0 workers on A100-SXM. Do not turn off without confirm."
+        },
+        {
+          "key": "cache_num_workers",
+          "label": "Cache num workers",
+          "type": "string",
+          "default": "8",
+          "description": "DataLoader workers for wan_cache_*. Keep modest; huge counts thrash CPU."
+        },
+        {
+          "key": "omp_num_threads",
+          "label": "OMP_NUM_THREADS",
+          "type": "string",
+          "default": "8",
+          "description": "OpenMP threads for train process."
+        }
+      ]
+    }
+  ]
+}
